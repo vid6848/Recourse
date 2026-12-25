@@ -15,6 +15,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from recourse.settings import DATABASE_URL
 from recourse.vault import Vault
 
+BATCH = 200  # the vault refuses a request with more than 1,000 strings, and each key takes two
+
 
 def seal(key: bytes, value) -> bytes:
     nonce = os.urandom(12)
@@ -53,7 +55,7 @@ def unlock(conn, vault: Vault, capsules, case_id: int | None = None):
     if case_id is not None:
         name = conn.execute("SELECT vault_key FROM recall_case WHERE id = %s", (case_id,)).fetchone()[0]
         table = "case_key"
-    for batch in batched(capsules, 500):
+    for batch in batched(capsules, BATCH):
         rows = conn.execute(
             f"SELECT application_id, wrapped FROM {table} WHERE application_id = ANY(%(people)s)"
             + (" AND case_id = %(case)s" if case_id is not None else ""),
@@ -79,7 +81,7 @@ def share(conn, vault: Vault, case_id: int, application_ids: list[str]):
     rows = conn.execute(
         "SELECT application_id, wrapped FROM person_key WHERE application_id = ANY(%s) FOR KEY SHARE", (application_ids,)
     ).fetchall()
-    for batch in batched(rows, 500):
+    for batch in batched(rows, BATCH):
         unlocked = vault.unwrap("people", [wrapped for _, wrapped in batch])
         whole = [(person, key) for (person, _), key in zip(batch, unlocked, strict=True) if key]
         if whole:

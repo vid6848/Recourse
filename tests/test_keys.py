@@ -106,3 +106,10 @@ def test_sealed_numbers_come_back_exactly():
     value = [{"income": 0.1 + 0.2, "x": None}, [1e-300, 360.0, None]]
     assert json.dumps(keys.unseal(key, keys.seal(key, value))) == json.dumps(value)
     assert keys.seal(key, value) != keys.seal(key, value)
+
+
+def test_more_people_than_the_vault_takes_at_once(client, conn):
+    decide(client, 500)
+    assert replay(conn, OPERATOR, adapter) == (500, [])
+    open_case(conn, OPERATOR, ended(CUTOFF), "asha")
+    assert conn.execute("SELECT count(*) FROM case_key").fetchone() == (500,)
