@@ -17,8 +17,9 @@ from recourse.case import approve, list_sha256, open_case
 from recourse.fault import parse
 from recourse.recall import recall
 from recourse.remedy import remedy
-from recourse.settings import adapter
+from recourse.settings import adapter, secret
 from recourse.train_mortgage import split, train
+from recourse.vault import Vault
 
 ROUNDS = 8
 CLAIM_SECONDS = 1.0
@@ -37,10 +38,10 @@ def start_worker(remedy_url: str) -> subprocess.Popen:
     )
 
 
-def round_of_kills(conn, remedy_url: str, fault: str, rng: random.Random) -> tuple[Counter, list[float]]:
+def round_of_kills(conn, vault, remedy_url: str, fault: str, rng: random.Random) -> tuple[Counter, list[float]]:
     """Run one whole case with two workers. Returns kills that interrupted a job, and recovery times."""
     conn.execute("TRUNCATE recall_case RESTART IDENTITY CASCADE")
-    case_id = open_case(conn, fault, "asha")
+    case_id = open_case(conn, vault, fault, "asha")
     workers = [start_worker(remedy_url) for _ in range(2)]
     tried, interrupted, waiting, recovery = Counter(), Counter(), {}, []
     next_kill, approved, deadline = 0.0, False, time.monotonic() + 120
@@ -81,16 +82,16 @@ def round_of_kills(conn, remedy_url: str, fault: str, rng: random.Random) -> tup
             worker.wait()
 
 
-def trial(conn, desk_conn, fault: str, rounds: int, ignores_repeats: bool, seed: int) -> dict:
+def trial(conn, vault, desk_conn, fault: str, rounds: int, ignores_repeats: bool, seed: int) -> dict:
     expected = {
-        (owed[0], owed[4]) for owed in (remedy(1, r) for r in recall(conn, parse(fault), adapter)) if owed
+        (owed[0], owed[4]) for owed in (remedy(1, r) for r in recall(conn, vault, parse(fault), adapter)) if owed
     }
     rng, kills, recovery, count = random.Random(seed), Counter(), [], Counter()
     env = {"DESK_DELAY_SECONDS": "0.005", "DESK_IGNORES_REPEATS": "yes" if ignores_repeats else "no"}
     with serving("faultlab.desk:app", **env) as client:
         for _ in range(rounds):
             desk_conn.execute("TRUNCATE seen, request, effect")
-            more_kills, more_recovery = round_of_kills(conn, str(client.base_url), fault, rng)
+            more_kills, more_recovery = round_of_kills(conn, vault, str(client.base_url), fault, rng)
             kills += more_kills
             recovery += more_recovery
             effects = Counter(desk_conn.execute("SELECT key, action FROM effect").fetchall())
@@ -113,6 +114,7 @@ def trial(conn, desk_conn, fault: str, rounds: int, ignores_repeats: bool, seed:
 
 def main():
     started = time.perf_counter()
+    vault = Vault(secret("RECOURSE_OPERATOR_TOKEN"))
     training, held_out = split(sys.argv[1])
     requests = [
         {"application_id": str(i), "supplier": "B", "inputs": inputs | {"income": inputs["income"] / 12}}
@@ -129,8 +131,8 @@ def main():
             f"window: {{ from: {start.isoformat()}, to: {now(conn).isoformat()} }}\n"
         )
         trials = {
-            "Bank ignores repeats": trial(conn, desk_conn, fault, ROUNDS, True, seed=1),
-            "Bank does not (control)": trial(conn, desk_conn, fault, 2, False, seed=2),
+            "Bank ignores repeats": trial(conn, vault, desk_conn, fault, ROUNDS, True, seed=1),
+            "Bank does not (control)": trial(conn, vault, desk_conn, fault, 2, False, seed=2),
         }
     print("| |", " | ".join(trials), "|")
     print("|" + "---|" * (len(trials) + 1))

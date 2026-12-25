@@ -16,8 +16,9 @@ from faultlab.scenarios import Scenario, Settings, scenarios
 from recourse import model
 from recourse.fault import parse
 from recourse.recall import recall, rings
-from recourse.settings import adapter
+from recourse.settings import adapter, secret
 from recourse.train_mortgage import split, train
+from recourse.vault import Vault
 
 CUTOFF = 0.5
 USUAL = Settings(share=0.30, start=0.25, end=0.75, pay_periods=12, cutoff=0.65, seed=1)
@@ -29,7 +30,7 @@ def share(part: int, whole: int) -> str:
     return f"{100 * part / whole:.1f}%" if whole else "none"
 
 
-def run(conn, scenario: Scenario, requests: list, clean: dict, settings: Settings, current: str) -> dict:
+def run(conn, vault, scenario: Scenario, requests: list, clean: dict, settings: Settings, current: str) -> dict:
     """Healthy, then faulty, then healthy again. Recourse sees only the records and the fault file."""
     first, last = (int(len(requests) * edge) for edge in (settings.start, settings.end))
     requests = [r | {"application_id": f"{scenario.name}/{r['application_id']}"} for r in requests]
@@ -45,7 +46,7 @@ def run(conn, scenario: Scenario, requests: list, clean: dict, settings: Setting
 
     def search(start, skip=True):
         window = f"window: {{ from: {start.isoformat()}, to: {end.isoformat()} }}\n"
-        return recall(conn, parse(scenario.fault + window), adapter, skip)
+        return recall(conn, vault, parse(scenario.fault + window), adapter, skip)
 
     def flagged(results):
         return {r.application_id for r in results if r.ring == "harmed"}
@@ -75,6 +76,7 @@ def run(conn, scenario: Scenario, requests: list, clean: dict, settings: Setting
 
 def main():
     started = time.perf_counter()
+    vault = Vault(secret("RECOURSE_OPERATOR_TOKEN"))
     training, held_out = split(sys.argv[1])
     settings = USUAL
     if len(sys.argv) > 2:
@@ -95,7 +97,7 @@ def main():
         resaved = model.save(conn, bytes(booster.save_raw("json")))  # same trees, different file
         clean = decide(current, CUTOFF, requests)
         rows = [
-            run(conn, scenario, requests, clean, settings, current)
+            run(conn, vault, scenario, requests, clean, settings, current)
             for scenario in scenarios(settings, CUTOFF, current, older, resaved)
         ]
     print("|", " | ".join(rows[0]), "|")
