@@ -1,6 +1,7 @@
 import psycopg
 import pytest
 
+from conftest import OPERATOR, WORKER
 from recourse.case import Refused, approvals, approve, list_sha256, open_case, show
 from recourse.worker import work
 from test_case import decide, ended
@@ -10,11 +11,11 @@ from test_worker import LOOSER, STRICTER
 @pytest.fixture
 def case_id(client, conn):
     decide(client, 100)
-    return open_case(conn, ended(LOOSER), "asha")
+    return open_case(conn, OPERATOR, ended(LOOSER), "asha")
 
 
 def replayed(conn, case_id):
-    while work(conn, None, "w"):
+    while work(conn, WORKER, None, "w"):
         pass
     return list_sha256(conn, case_id)
 
@@ -67,7 +68,7 @@ def test_the_database_refuses_the_proposer_too(conn, case_id):
 
 def test_nothing_to_approve(client, conn):
     decide(client, 20)
-    case_id = open_case(conn, ended(STRICTER), "asha")
+    case_id = open_case(conn, OPERATOR, ended(STRICTER), "asha")
     with pytest.raises(Refused, match="nothing"):
         approve(conn, case_id, "ravi", replayed(conn, case_id))
 

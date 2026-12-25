@@ -1,14 +1,19 @@
+import os
 import random
 
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from recourse import model, schema
-from recourse.settings import DATABASE_URL
+from recourse import keys, model, schema
+from recourse.settings import DATABASE_URL, secret
 from recourse.train_mortgage import train
+from recourse.vault import Vault
 
-TEST_URL = DATABASE_URL.rsplit("/", 1)[0] + "/recourse_test"
+TEST_DB = os.environ.get("RECOURSE_TEST_DB", "recourse_test")  # so that groups of tests can run side by side
+TEST_URL = DATABASE_URL.rsplit("/", 1)[0] + f"/{TEST_DB}"
+OPERATOR = Vault(secret("RECOURSE_OPERATOR_TOKEN"))
+WORKER = Vault(secret("RECOURSE_WORKER_TOKEN"))
 
 
 def application(rng: random.Random) -> dict:
@@ -30,6 +35,15 @@ def request(inputs: dict, application_id: str = "a-1", supplier: str = "A") -> d
     return {"application_id": application_id, "supplier": supplier, "inputs": inputs}
 
 
+def reseal(conn, seq: int, change):
+    """Rewrite one record's inputs and model inputs, as someone holding the keys could."""
+    person, sealed = conn.execute("SELECT application_id, sealed FROM capsule WHERE seq = %s", (seq,)).fetchone()
+    (wrapped,) = conn.execute("SELECT wrapped FROM person_key WHERE application_id = %s", (person,)).fetchone()
+    (key,) = OPERATOR.unwrap("people", [wrapped])
+    sealed = keys.seal(key, change(*keys.unseal(key, sealed)))
+    conn.execute("UPDATE capsule SET sealed = %s WHERE seq = %s", (sealed, seq))
+
+
 @pytest.fixture(scope="session")
 def model_body():
     rng = random.Random(1)
@@ -41,8 +55,8 @@ def model_body():
 @pytest.fixture
 def conn():
     with psycopg.connect(DATABASE_URL, autocommit=True) as admin:
-        admin.execute("DROP DATABASE IF EXISTS recourse_test WITH (FORCE)")
-        admin.execute("CREATE DATABASE recourse_test")
+        admin.execute(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)")
+        admin.execute(f"CREATE DATABASE {TEST_DB}")
     with psycopg.connect(TEST_URL, autocommit=True) as connection:
         schema.create(connection)
         yield connection

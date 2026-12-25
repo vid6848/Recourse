@@ -4,9 +4,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from psycopg.types.json import Json
 
-from conftest import TEST_URL, application, request
+from conftest import OPERATOR, TEST_URL, application, request, reseal
 from recourse.replay import replay
 from recourse.settings import adapter
 
@@ -93,7 +92,6 @@ def test_missing_field_is_rejected(client):
     [
         ("UPDATE capsule SET score = score + 1e-9 WHERE seq = 2", "score differs"),
         ("UPDATE capsule SET answer = 'other' WHERE seq = 2", "answer differs"),
-        ("UPDATE capsule SET features = '[1]' WHERE seq = 2", "model inputs differ"),
         ("UPDATE capsule SET code_sha256 = 'old' WHERE seq = 2", "feature code changed"),
         ("DELETE FROM capsule WHERE seq = 2", "record missing"),
         ("DELETE FROM capsule WHERE seq = 3", "record missing"),
@@ -102,11 +100,17 @@ def test_missing_field_is_rejected(client):
 def test_replay_reports_what_does_not_match(client, conn, sql, reason):
     send(client, 3)
     conn.execute(sql)
-    count, problems = replay(conn, adapter)
+    count, problems = replay(conn, OPERATOR, adapter)
     assert [why for _, why in problems] == [reason]
 
 
 def test_replay_reports_unreadable_inputs(client, conn):
     send(client, 2)
-    conn.execute("UPDATE capsule SET inputs = %s WHERE seq = 1", (Json({}),))
-    assert replay(conn, adapter)[1] == [(1, "inputs cannot be read")]
+    reseal(conn, 1, lambda inputs, features: ({}, features))
+    assert replay(conn, OPERATOR, adapter)[1] == [(1, "inputs cannot be read")]
+
+
+def test_replay_reports_changed_model_inputs(client, conn):
+    send(client, 2)
+    reseal(conn, 2, lambda inputs, features: (inputs, [1]))
+    assert replay(conn, OPERATOR, adapter)[1] == [(2, "model inputs differ")]

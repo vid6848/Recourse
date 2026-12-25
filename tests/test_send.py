@@ -1,6 +1,7 @@
 import httpx
 import pytest
 
+from conftest import OPERATOR, WORKER
 from recourse.case import approve, list_sha256, open_case
 from recourse.worker import work
 from test_case import decide, ended
@@ -28,8 +29,8 @@ class Business:
 @pytest.fixture
 def approved(client, conn):
     decide(client, 100)
-    case_id = open_case(conn, ended(LOOSER), "asha")
-    while work(conn, None, "w"):
+    case_id = open_case(conn, OPERATOR, ended(LOOSER), "asha")
+    while work(conn, WORKER, None, "w"):
         pass
     for name in ("ravi", "meera"):
         approve(conn, case_id, name, list_sha256(conn, case_id))
@@ -38,7 +39,7 @@ def approved(client, conn):
 
 def drain(conn, business):
     conn.execute("UPDATE job SET claim_until = now() - interval '1 second' WHERE done_at IS NULL")
-    while work(conn, business.client(), "w"):
+    while work(conn, WORKER, business.client(), "w"):
         pass
 
 

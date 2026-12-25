@@ -2,7 +2,7 @@ import random
 
 import pytest
 
-from conftest import application, request
+from conftest import OPERATOR, WORKER, application, request
 from recourse import jobs
 from recourse.case import open_case
 from recourse.fault import parse
@@ -22,10 +22,10 @@ def results(conn):
 def test_batches_give_the_same_rings_as_one_recall(client, conn):
     decide(client, 180)
     fault = ended(LOOSER)
-    open_case(conn, fault, "asha")
-    while work(conn, None, "w"):
+    open_case(conn, OPERATOR, fault, "asha")
+    while work(conn, WORKER, None, "w"):
         pass
-    whole = recall(conn, parse(fault), adapter)
+    whole = recall(conn, OPERATOR, parse(fault), adapter)
     assert results(conn) == [(r.seq, r.ring) for r in whole]
     remedies = conn.execute("SELECT seq, action FROM remedy ORDER BY seq").fetchall()
     assert remedies == [(r.seq, "reconsider") for r in whole if r.ring == "harmed"] != []
@@ -33,20 +33,20 @@ def test_batches_give_the_same_rings_as_one_recall(client, conn):
 
 def test_a_worker_that_lost_its_claim_saves_nothing(client, conn):
     decide(client, 10)
-    open_case(conn, ended(LOOSER), "asha")
+    open_case(conn, OPERATOR, ended(LOOSER), "asha")
     old = jobs.claim(conn, "old")
     conn.execute("UPDATE job SET claim_until = now() - interval '1 second'")
     new = jobs.claim(conn, "new")
-    replay(conn, old)
+    replay(conn, WORKER, old)
     assert results(conn) == []
-    replay(conn, new)
+    replay(conn, WORKER, new)
     assert len(results(conn)) == 10
 
 
 def test_wrongly_approved_people_are_listed_and_left_alone(client, conn):
     decide(client, 100)
-    open_case(conn, ended(STRICTER), "asha")
-    while work(conn, None, "w"):
+    open_case(conn, OPERATOR, ended(STRICTER), "asha")
+    while work(conn, WORKER, None, "w"):
         pass
     assert conn.execute("SELECT count(*) > 0 FROM case_result WHERE ring = 'changed'").fetchone() == (True,)
     assert conn.execute("SELECT count(*) FROM remedy").fetchone() == (0,)
@@ -60,6 +60,6 @@ def test_one_person_gets_a_remedy_once(client, conn, known, count):
     conn.execute("UPDATE capsule SET code_sha256 = 'old'")  # cannot tell, so a specialist looks
     if not known:
         conn.execute("UPDATE capsule SET application_id = NULL")
-    open_case(conn, ended(LOOSER), "asha")
-    work(conn, None, "w")
+    open_case(conn, OPERATOR, ended(LOOSER), "asha")
+    work(conn, WORKER, None, "w")
     assert conn.execute("SELECT count(*), min(action) FROM remedy").fetchone() == (count, "specialist")

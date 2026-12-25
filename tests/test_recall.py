@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from conftest import TEST_URL, application, request
+from conftest import OPERATOR, TEST_URL, application, request, reseal
 from recourse import model
 from recourse.fault import parse
 from recourse.recall import recall, rings
@@ -41,7 +41,7 @@ def decisions(client):
 
 
 def test_rings_match_a_clean_run(decisions, conn):
-    results = recall(conn, fault(FRACTION), adapter)
+    results = recall(conn, OPERATOR, fault(FRACTION), adapter)
     changed = {r.application_id for r in results if r.ring in ("changed", "harmed")}
     assert changed == {i for i, (live, clean) in decisions.items() if live != clean} != set()
     count = rings(results)
@@ -52,8 +52,8 @@ def test_only_wrong_denials_are_harmed(client, conn):
     rng = random.Random(12)
     for i in range(100):
         client.post("/v1/decisions", json=request(application(rng), f"a-{i}"))
-    stricter = recall(conn, fault("kind: wrong_cutoff\ncorrection: { set_cutoff: 0.7 }"), adapter)
-    looser = recall(conn, fault("kind: wrong_cutoff\ncorrection: { set_cutoff: 0.3 }"), adapter)
+    stricter = recall(conn, OPERATOR, fault("kind: wrong_cutoff\ncorrection: { set_cutoff: 0.7 }"), adapter)
+    looser = recall(conn, OPERATOR, fault("kind: wrong_cutoff\ncorrection: { set_cutoff: 0.3 }"), adapter)
     assert rings(stricter)["changed"] > 0 and rings(stricter)["harmed"] == 0
     assert rings(looser)["changed"] == rings(looser)["harmed"] > 0
 
@@ -62,24 +62,24 @@ def test_window_includes_its_start_and_excludes_its_end(client, conn):
     for i in range(3):
         client.post("/v1/decisions", json=request(application(random.Random(i)), f"a-{i}"))
     times = [at for (at,) in conn.execute("SELECT decided_at FROM capsule ORDER BY seq")]
-    found = recall(conn, fault("kind: wrong_cutoff\ncorrection: { set_cutoff: 0.5 }", times[0], times[2]), adapter)
+    found = recall(conn, OPERATOR, fault("kind: wrong_cutoff\ncorrection: { set_cutoff: 0.5 }", times[0], times[2]), adapter)
     assert [r.application_id for r in found] == ["a-0", "a-1"]
 
 
 @pytest.mark.parametrize(
-    "sql, reason",
+    "change, reason",
     [
         ("UPDATE capsule SET score = score / 2 WHERE seq = 1", "score differs"),
         ("UPDATE capsule SET code_sha256 = 'old' WHERE seq = 1", "feature code changed"),
         ("UPDATE capsule SET supplier = NULL WHERE seq = 1", "supplier not recorded"),
-        ("UPDATE capsule SET inputs = '{}' WHERE seq = 1", "inputs cannot be corrected"),
+        (lambda conn: reseal(conn, 1, lambda inputs, features: ({}, features)), "inputs cannot be corrected"),
     ],
 )
-def test_cannot_tell(client, conn, sql, reason):
+def test_cannot_tell(client, conn, change, reason):
     inputs = application(random.Random(1)) | {"loan_to_value_ratio": 0.8}
     client.post("/v1/decisions", json=request(inputs, supplier="B"))
-    conn.execute(sql)
-    (result,) = recall(conn, fault(FRACTION), adapter)
+    change(conn) if callable(change) else conn.execute(change)
+    (result,) = recall(conn, OPERATOR, fault(FRACTION), adapter)
     assert (result.ring, result.reason) == ("cannot tell", reason)
 
 
@@ -95,12 +95,12 @@ def test_skipping_changes_no_result_and_saves_reruns(decisions, conn, model_body
         for by in (1, 12, 0.01)
     ]
     for rest in faults:
-        skipped, full = (recall(conn, fault(rest), adapter, skip=skip) for skip in (True, False))
+        skipped, full = (recall(conn, OPERATOR, fault(rest), adapter, skip=skip) for skip in (True, False))
         assert [(r.seq, r.ring) for r in skipped] == [(r.seq, r.ring) for r in full]
 
     calls, score = [], model.score
     monkeypatch.setattr(model, "score", lambda *a: calls.append(1) or score(*a))
-    recall(conn, fault(FRACTION), adapter)
+    recall(conn, OPERATOR, fault(FRACTION), adapter)
     assert len(calls) == 2 * 60  # original and corrected, for touched decisions only
 
 
