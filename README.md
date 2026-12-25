@@ -1,0 +1,241 @@
+# Recourse
+
+**A recall system for bad AI decisions.**
+
+When a company finds out its AI was wrong, rolling back the model fixes tomorrow's decisions. The people it wrongly rejected yesterday stay rejected. Recourse finds them, works out what the answer should have been, repairs each case with human approval, and leaves proof that anyone can check.
+
+> **Status: design finished, build not started.** The only results so far are in [Early check](#early-check). Numbers marked *target* are goals.
+
+## Why this matters
+
+- **Wells Fargo:** an error in an underwriting tool ran from 2010 to 2018. About 870 customers were wrongly denied help with their loans, and about 545 lost their homes ([Fortune](https://fortune.com/2018/11/07/wells-fargo-error-foreclosures/)).
+- **Equifax:** coding errors in a scoring server underscored over 600,000 people by 10 or more points ([US regulator's order](https://files.consumerfinance.gov/f/documents/cfpb_equifax-inc-consent-order_2025-01.pdf)).
+
+After a fault like this, a company must answer four questions. Who was affected? Whose result would have been different? What do we owe them? Can we prove we fixed it?
+
+## How it works
+
+| Step | What happens |
+|---|---|
+| **1. Record** | Every AI decision is saved with its encrypted inputs and exact model, code and settings |
+| **2. Diagnose** | An AI investigator suggests what broke, and experiments confirm or reject each theory |
+| **3. Replay** | Affected decisions are rerun with the fault removed |
+| **4. Repair** | Each harmed person gets a proposed remedy, which two people must approve |
+| **5. Prove** | A signed evidence file is published, and a separate program verifies it |
+
+### The four rings
+
+Contacting everyone would be wasteful. Contacting only those who complain would miss most victims. Recourse narrows the group in stages:
+
+```mermaid
+flowchart LR
+    A["<b>Exposed</b><br/>Decided while the<br/>fault was live"] --> B["<b>Touched</b><br/>Inputs or model<br/>really differed"]
+    B --> C["<b>Changed</b><br/>Replay gives a<br/>different answer"]
+    C --> D["<b>Harmed</b><br/>The error went<br/>against the person"]
+    B -.-> E["<b>Cannot tell</b><br/>A person reviews it"]
+```
+
+**Safe skipping.** If a decision's model inputs, model and settings are all the same after the fix, its answer must be the same too. Recourse skips the rerun. This relies on the model being repeatable, so the system checks that first.
+
+**Retrained models.** If bad data was used in *training*, the fix is a new model. Two good retrainings can still disagree about borderline people. Recourse trains five clean models and blames the fault only when all five disagree with the original decision. Split votes go to a person. It also measures how often this rule blames a fault when nothing was wrong.
+
+**Checking for misses.** A random sample of people marked "not affected" is replayed in full. The report states the highest miss rate that the sample still allows.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    APP["Simulated bank"] -->|application| API["API<br/>FastAPI"]
+    API --> MODEL["Loan model<br/>XGBoost"]
+    API <--> PG[("PostgreSQL<br/>decisions, jobs,<br/>cases, audit log")]
+    API <-->|"wrap keys, sign"| BAO["OpenBao<br/>vault"]
+    PG <-->|"claim jobs"| W["Replay workers<br/>2 or more"]
+    W <-->|"unlock for one case"| BAO
+    INV["AI investigator"] <-->|"theories and<br/>experiment results"| API
+    UI["Console<br/>React"] <--> API
+    API -->|"approved remedy"| APP
+    API -->|"evidence file"| VER["Verifier<br/>Go"]
+```
+
+The API, workers and investigator are one Python codebase started in different modes. PostgreSQL also acts as the job queue, so there is no separate message system to run.
+
+### One recall
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant M as Monitor
+    participant I as AI investigator
+    participant R as Replay workers
+    participant P as Two approvers
+    participant L as Audit log
+
+    M->>I: Approval rate dropped
+    I->>R: Test my theories on a sample
+    R-->>I: One theory confirmed
+    I->>P: Confirm the fault and its dates
+    P-->>R: Confirmed, replay the touched decisions
+    R-->>P: Changed, harmed and cannot tell
+    P->>L: Remedies approved, applied and recorded
+    L-->>P: Evidence file ready to verify
+```
+
+## The important parts
+
+**Decision capsule.** This record holds the encrypted inputs, fingerprints of the model and feature code, the cutoff used, the score, the answer and a sequence number. The capsule and the decision are saved in one transaction. If saving fails, no decision is returned, because an unrecorded decision could never be recalled.
+
+**Fault file.** Every fault uses one small, strict format. It cannot contain code.
+
+```yaml
+kind: unit_error
+field: income
+where: { supplier: B }
+window: { from: 2026-03-03, to: 2026-03-20 }
+correction: { multiply_by: 12 }
+```
+
+**Replay workers.** Workers claim small batches from PostgreSQL. A claim expires if its worker dies, and another worker takes over. Every decision is first replayed *unchanged*. If that does not reproduce the original score, it is marked "cannot tell".
+
+**Remedies.** Recourse can offer reconsideration, correct a record, refund a fee or send a case to a specialist. Three rules are fixed in code:
+
+1. Nobody is made worse off automatically. People wrongly approved are reported and left alone.
+2. The person who proposes a batch cannot approve it.
+3. Each remedy has a unique key, so a crash cannot pay someone twice.
+
+**Audit log.** Fingerprints of decisions and case events go into a Merkle tree, a structure in which editing an old entry changes the signed total. Checkpoints are also copied to a public Git repository, so the operator cannot quietly rewrite both. The verifier is written in a second language and shares no code with the system it checks.
+
+## Where AI is used
+
+| Job | Who decides |
+|---|---|
+| Original loan decision | The model being protected |
+| Suggesting what broke | **AI investigator** |
+| Confirming what broke | Controlled experiments, then a person |
+| Finding who was harmed | Replay |
+| Drafting the explanation | **AI**, checked by a person |
+| Approving a remedy | Two people |
+
+The investigator gets four read-only tools: list recent changes, compare two versions, read summary statistics and request a sample replay. It never sees personal data and cannot approve or pay anything. Text from complaints and logs is treated as untrusted.
+
+## Security
+
+- **A key for each person.** Inputs are encrypted with that person's key, and the vault protects those keys. Destroying a key makes the record unreadable.
+- **Access for one case.** A worker can unlock only the decisions in its approved case, for a short time.
+- **Keyed fingerprints.** A plain hash of an income could be guessed, so fingerprints use a secret key.
+- **Four roles.** Engineer, case manager, approver and auditor have different permissions.
+
+The log proves that records were not changed after they were saved. It cannot prove that the original input was true or that the clean model was fair.
+
+## Tech stack
+
+| Need | Choice | Why |
+|---|---|---|
+| Backend and AI | **Python, FastAPI** | Replay must run the same feature code as the live model |
+| Loan model | **XGBoost** | Strong on tables, light and repeatable |
+| Model versions | **MLflow** | Tracks training data, settings and model files |
+| Database, queue and log | **PostgreSQL** | One system to run, with real transactions |
+| Vault | **OpenBao** | Open-source fork of HashiCorp Vault |
+| Investigator | **Hosted LLM** | Behind one small interface, so the provider can be swapped. Tests use saved replies, so they are free and repeatable |
+| Verifier | **Go** | A single program with no setup |
+| Console | **React, TypeScript, Vite** | Case review and approvals |
+| Running it | **Docker Compose, GitHub Actions** | One command locally, and tests on each push |
+
+**Laptop budget** *(target)*: under 3 GB of memory and 4 GB of disk on a 16 GB Mac. The PostgreSQL, OpenBao, Python and web server images total about 270 MB to download, before Python packages.
+
+**Left out on purpose:** Kafka, Temporal, Kubernetes and Iceberg solve problems of a size this project does not have. The [full design](docs/full-design.md) shows where each would fit.
+
+## Data
+
+Real US mortgage applications, published under the Home Mortgage Disclosure Act through a [free download service](https://ffiec.cfpb.gov/data-browser/). Vermont 2023 has 13,970 approved or denied applications. A larger state is used for the speed test.
+
+- Interest rate is blank for denied loans, so a model given it would cheat. It is excluded, along with denial reason.
+- The data shows what lenders chose. It does not show who would have repaid.
+- The public file gives only the year, so exact times are simulated.
+- No real person is contacted. Remedies go to a simulated bank.
+
+## Early check
+
+Before designing further, I tested the main risk: do realistic faults change real decisions? A small model was trained on half of the Vermont data and replayed on the other 6,985 decisions. The first, second and last faults hit a random 30% of them.
+
+| Fault | Touched | Changed | Wrongly rejected |
+|---|---|---|---|
+| Income sent monthly instead of yearly | 2,062 | 516 | 515 |
+| Loan-to-value sent as a fraction | 2,005 | 63 | 33 |
+| Approval cutoff raised from 0.50 to 0.65 | 6,985 | 464 | 464 |
+| Harmless change (control) | 0 | 0 | 0 |
+
+Safe skipping changed no answers in these runs. For the income fault, it avoided 70% of the reruns compared with replaying all 6,985 decisions.
+
+Retraining was the harder test:
+
+| Situation | One retrained model blames the fault for | All five agree | Split |
+|---|---|---|---|
+| Training labels corrupted | 1,552 | 1,311 | 569 |
+| Nothing wrong (control) | **288** | **58** | 569 |
+
+With one retrained model, 288 people would be called victims of a fault that did not exist. Requiring five to agree cuts that to 58. It does not reach zero, so the report must show this error rate.
+
+This was one run with a simplified model, and the correct fix was already known. It did not test diagnosis. The script is [experiments/feasibility.py](experiments/feasibility.py).
+
+## How it is tested
+
+Two copies of the bank process the same applications. One is clean and one has a hidden fault. Comparing them gives the true list of changed decisions, and Recourse is scored against it.
+
+| # | Hidden fault | Type |
+|---|---|---|
+| 1 | Income in the wrong unit | Data |
+| 2 | Loan-to-value sent as a fraction | Data |
+| 3 | Wrong approval cutoff | Settings |
+| 4 | Wrong model version released | Release |
+| 5 | Corrupted training labels | Training |
+| 6 | Harmless change | Control |
+
+| Question | Target |
+|---|---|
+| Harmed people found, faults 1 to 4 | At least 99% |
+| Flagged people truly harmed, faults 1 to 4 | At least 99% |
+| Fault 5 | Report found, wrongly blamed and split |
+| Fault 6 | Nobody flagged |
+| AI diagnosis | Beats "blame the latest change" |
+| Duplicate remedies after killing workers | 0 |
+| Edited evidence files rejected | All in the test set |
+
+The baselines are contacting everyone in the time window and replaying everything.
+
+## Demo
+
+1. Loan decisions flow in, then the income feed quietly breaks.
+2. The monitor fires, and the investigator tests its theories.
+3. The rings narrow from everyone exposed to the people harmed.
+4. A replay worker is killed, and the run continues.
+5. Two people approve the remedies.
+6. One old record is edited, and the verifier fails.
+
+## Repository
+
+```text
+recourse/
+├── recourse/            Python: API, workers, replay, investigator, log
+├── verifier/            Go: checks evidence files
+├── console/             React: cases, rings, approvals
+├── faultlab/            Hidden faults, clean twin and scoring
+├── experiments/         Early feasibility check
+├── tests/
+├── docs/                Full design
+└── compose.yaml
+```
+
+## Related work
+
+- [model-lineage-recovery](https://github.com/apoorve1577/model-lineage-recovery) finds *models* descended from a compromised one. Recourse follows the fault to individual *decisions* and repairs them.
+- [PROXAI](https://scispace.com/papers/proxai-interactive-provenance-aware-debugging-of-machine-tgi0dobpxgln) traces odd model behaviour back to data preparation.
+- *Algorithmic recourse* in research means advising people on what **they** could change. Here the **system** was wrong, so the system makes the repair.
+
+I found no public tool that covers the whole path from fault to verified repair, though the search was not exhaustive.
+
+## Limits
+
+- Only decisions recorded by Recourse can be recalled.
+- "Correct" means what the clean system would have decided, which may still be unfair.
+- Decisions that influence later decisions are not followed in this version.
+- This is a research project and is not legal or compliance advice.
