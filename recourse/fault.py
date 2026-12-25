@@ -82,4 +82,8 @@ Fault = Annotated[UnitError | WrongCutoff | WrongModel | BadTraining, Field(disc
 
 
 def parse(text: str) -> Fault:
-    return TypeAdapter(Fault).validate_python(yaml.safe_load(text))
+    return build(yaml.safe_load(text))
+
+
+def build(value: dict) -> Fault:
+    return TypeAdapter(Fault).validate_python(value)
