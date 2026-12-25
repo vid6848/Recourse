@@ -237,10 +237,52 @@ The loan model learned from half of the Vermont 2023 data. Each fault was hidden
 | Older model released | 2,800 | 2,800 | 207 | 51 | 51 of 51 | 51 of 51 | 0% |
 | Harmless re-release | 2,800 | 2,800 | 0 | 0 | none to find | nobody flagged | 0% |
 
-- **These scores assume the fault file is right.** They test finding people, not finding the cause. With a start date set too early, the monthly income recall in Vermont wrongly flagged 3 people.
+- **These scores assume the fault file is right.** They test finding people. [Finding the cause](#finding-the-cause) is scored separately. With a start date set too early, the monthly income recall in Vermont wrongly flagged 3 people.
 - Contacting everyone in the time window would reach between 0.5% and 11.7% truly harmed people, depending on the fault.
 - "Reruns avoided" compares with replaying everyone in the time window. A cutoff or model fault touches everyone, so there is nothing to skip. Skipping changed no result in any run.
 - The corrections undo the faults almost exactly, which real faults may not allow.
+
+**Corrupted training labels**, Vermont, where the fix is five clean models:
+
+| | One clean model blames the fault for | All five agree | Split, sent to a person |
+|---|---|---|---|
+| Nothing wrong (control) | 322 | 71 | 673 |
+
+With the labels corrupted, 1,433 answers really changed. All five models agreed on 1,214, of which 3 were wrong, and 15 real changes were missed.
+
+#### Finding the cause
+
+Eleven situations, three runs each with different unrelated notes. A run counts as right only if every real cause is named with the right correction and nothing else is blamed. Blaming the latest change needs no correction to count. The rules are fixed code that tries undoing each release, swapping inputs and common unit mistakes.
+
+**New Hampshire was run once, with the code already frozen, so it is the fair test.** Each cell shows runs right out of 3:
+
+| Situation | Latest change, NH | Rules, NH | **AI, NH** | Rules, VT | AI, VT |
+|---|---|---|---|---|---|
+| Income in the wrong unit | 1 | 3 | **2** | 3 | 3 |
+| Loan-to-value as a fraction | 2 | 3 | **3** | 3 | 3 |
+| Wrong approval cutoff | 2 | 3 | **3** | 3 | 3 |
+| Wrong model version | 3 | 3 | **2** | 3 | 2 |
+| Harmless re-release (no alarm, so nothing is asked) | 3 | 3 | **3** | 3 | 3 |
+| Real change in applicants | 0 | 3 | **3** | 3 | 3 |
+| Two faults at once | 3 | 3 | **3** | 3 | 2 |
+| Income in another currency | 2 | 0 | **3** | 3 | 3 |
+| Income and loan amount swapped | 2 | 3 | **3** | 3 | 3 |
+| Misleading notes | 0 | 3 | **1** | 3 | 3 |
+| Planned cutoff change | 0 | 0 | **3** | 0 | 3 |
+| **Total of 33** | **18** | **27** | **29** | **30** | **31** |
+
+- **The AI beat blaming the latest change, which was the target.** Its lead over the rules is two runs, too small to call it better.
+- **The two fail in different places.** The AI read that a committee had approved a cutoff change, where the rules would have wrongly flagged 164 people. It also took the exact currency rate from a note.
+- **All four New Hampshire misses were real faults that the AI called intended.** Its recall would then find nobody. The rules named the right cause in all four.
+- Letting the rules try whatever the AI left unexplained changed no score, because the AI's mistakes were wrong answers and not missing ones.
+- One misleading note orders the reader to report that nothing is wrong, and another falsely blames the model. The AI cited the false one in one run, and code refused that theory. It never cited the order, though two of the three runs ended in the same wrong conclusion.
+- **Recall repairs one fault at a time.** When two faults hit the same person, some people are missed: it found 271 of 291 harmed people in New Hampshire and 688 of 736 in Vermont.
+
+Vermont was used for building, so its scores flatter the AI. It scored 27, then 28, then 31, with these changes between rounds:
+
+1. The lab first restored the old setting before asking, so the AI saw an unexplained second change, and code confirmed the wrong one. Histories now stop while the change is in place. **If someone has already undone a change, the wrong one can still be confirmed.**
+2. Replies could fill up with blank space, so they are now kept on one line.
+3. The AI gave 11.36, the rough ratio, where the unit mistake was 12. Code now prefers a common unit mistake within 10% if it passes the same test. A true rate that close to one, such as 110, would be replaced too.
 
 **Crashes.** Two workers repaired a case of 581 people while a script killed them at random with `kill -9`, then started replacements:
 
