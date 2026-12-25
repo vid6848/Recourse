@@ -29,3 +29,36 @@ CREATE TABLE IF NOT EXISTS capsule_counter (
     last     bigint NOT NULL
 );
 INSERT INTO capsule_counter (last) VALUES (0) ON CONFLICT DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS recall_case (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    fault       text NOT NULL UNIQUE,  -- so the same recall cannot be opened, and repaired, twice
+    proposed_by text NOT NULL CHECK (proposed_by = lower(btrim(proposed_by)) AND proposed_by <> ''),
+    opened_at   timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (id, proposed_by)
+);
+
+-- A batch of decisions to replay, or of remedies to send.
+CREATE TABLE IF NOT EXISTS job (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    case_id     bigint NOT NULL REFERENCES recall_case,
+    kind        text NOT NULL CHECK (kind IN ('replay', 'send')),
+    first_seq   bigint NOT NULL,
+    last_seq    bigint NOT NULL,
+    claim       uuid,         -- new for each claim, so an old worker can be told apart
+    claimed_by  text,
+    claim_until timestamptz,
+    done_at     timestamptz,
+    UNIQUE (case_id, kind, first_seq)
+);
+
+CREATE TABLE IF NOT EXISTS case_result (
+    case_id        bigint NOT NULL REFERENCES recall_case,
+    seq            bigint NOT NULL REFERENCES capsule (seq),
+    application_id text,
+    ring           text NOT NULL,
+    original       text NOT NULL,
+    corrected      text,
+    reason         text,
+    PRIMARY KEY (case_id, seq)
+);
