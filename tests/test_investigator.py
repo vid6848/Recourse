@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from recourse.investigator import TURNS, investigate, question, with_rules
+from recourse.investigator import TURNS, investigate, joined, question, with_rules
 from recourse.monitor import alarms
 from recourse.settings import adapter
 from test_theory import FIELD, START, fraction, history
@@ -82,3 +82,11 @@ def test_the_model_sees_no_single_value():
     sent = " ".join(message["content"] for message in finding.messages)
     exact = {str(v) for row in rows for v in row["inputs"].values() if isinstance(v, float) and v != round(v)}
     assert not any(value in sent for value in exact)
+
+
+def test_a_streamed_reply_is_joined_and_a_cut_one_is_an_error():
+    deltas = [{"reasoning": "hmm"}, {"content": "{\"a\""}, {"content": ": 1}"}, {}]
+    lines = ["data: " + json.dumps({"choices": [{"delta": delta}]}) for delta in deltas]
+    assert joined([*lines, "", 'data: {"choices": []}', "data: [DONE]"]) == '{"a": 1}'
+    with pytest.raises(ConnectionError):
+        joined(lines)

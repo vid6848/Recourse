@@ -7,6 +7,7 @@ here opens a case: a person reads the result first.
 """
 import json
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
@@ -77,11 +78,26 @@ def ask(messages: list[dict], seed: int = 0) -> str:
         "top_p": 0.95,
         "top_k": 20,
         "max_tokens": 12000,
+        "reasoning_effort": "medium",
+        "stream": True,  # a long silent wait gets cut off on the way
         "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": Reply.model_json_schema()}},
     }
     headers = {"Authorization": f"Bearer {secret('RECOURSE_LLM_KEY')}"}
-    reply = httpx.post(f"{secret('RECOURSE_LLM_URL')}/chat/completions", json=body, headers=headers, timeout=900)
-    return reply.raise_for_status().json()["choices"][0]["message"]["content"] or ""
+    url = f"{secret('RECOURSE_LLM_URL')}/chat/completions"
+    with httpx.stream("POST", url, json=body, headers=headers, timeout=240) as reply:
+        return joined(reply.raise_for_status().iter_lines())
+
+
+def joined(lines: Iterable[str]) -> str:
+    """The whole answer from a streamed reply, without the model's thinking. A reply cut short is an error."""
+    text = ""
+    for line in lines:
+        if line == "data: [DONE]":
+            return text
+        if line.startswith("data: "):
+            for choice in json.loads(line[6:])["choices"]:
+                text += choice["delta"].get("content") or ""
+    raise ConnectionError("the model's reply was cut short")
 
 
 def question(found: dict[str, Shift | Release], written: list[tuple[datetime, str]]) -> str:
