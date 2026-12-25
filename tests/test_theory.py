@@ -1,0 +1,118 @@
+import json
+import random
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from conftest import OPERATOR, application, request
+from recourse import model
+from recourse.clues import Release, read, releases
+from recourse.fault import build
+from recourse.monitor import alarms, describe
+from recourse.settings import adapter
+from recourse.theory import by_rule, test
+from recourse.train_mortgage import train
+
+START = datetime(2026, 3, 1, tzinfo=timezone.utc)
+FIELD = "loan_to_value_ratio"
+
+
+def history(change=lambda inputs: inputs, seed=1):
+    """2,000 decisions. Supplier B's inputs pass through `change` from number 800 to 1,400."""
+    rng, rows = random.Random(seed), []
+    for i in range(2000):
+        inputs, supplier = application(rng), rng.choice("AB")
+        if supplier == "B" and 800 <= i < 1400:
+            inputs = change(inputs)
+        rows.append({"seq": i + 1, "supplier": supplier, "decided_at": START + timedelta(seconds=i), "inputs": inputs,
+                     "model_sha256": "a" * 64, "cutoff": 0.5})
+    return rows
+
+
+def fraction(inputs):
+    return inputs | {FIELD: inputs[FIELD] / 100}
+
+
+def unit(by, supplier="B", field=FIELD, start=800, end=1400):
+    window = {"from": START + timedelta(seconds=start), "to": START + timedelta(seconds=end)}
+    return build({"kind": "unit_error", "field": field, "where": {"supplier": supplier}, "window": window,
+                  "correction": {"multiply_by": by}})
+
+
+def test_a_quiet_history_raises_no_alarm():
+    assert [alarms(None, history(seed=seed), adapter) for seed in range(5)] == [[]] * 5
+
+
+def test_the_shift_is_found_with_its_supplier_and_dates():
+    (alarm,) = alarms(None, history(fraction), adapter)
+    assert (alarm.supplier, alarm.field) == ("B", FIELD)
+    assert abs((alarm.start - START).total_seconds() - 800) < 10
+    assert abs((alarm.end - START).total_seconds() - 1400) < 10
+
+
+def test_values_that_go_missing_are_noticed():
+    (alarm,) = alarms(None, history(lambda inputs: inputs | {FIELD: None}), adapter)
+    assert (alarm.missing_before, alarm.missing_during) == (0, 1)
+
+
+@pytest.mark.parametrize(
+    "theory, confirmed, reason",
+    [
+        (unit(100), True, "normal again"),
+        (unit(12), False, "still too low"),
+        (unit(1000), False, "still too high"),
+        (unit(100, supplier="A"), False, "looked normal"),
+        (unit(100, field="income"), False, "looked normal"),
+        (unit(100, start=0, end=500), False, "looked normal"),
+        (unit(100, supplier="Z"), False, "too few"),
+    ],
+)
+def test_only_the_right_correction_is_confirmed(theory, confirmed, reason):
+    verdict = test(history(fraction), [], theory)
+    assert verdict.confirmed == confirmed and reason in verdict.reason
+
+
+def test_a_real_change_in_applicants_is_not_a_unit_error():
+    rng = random.Random(5)
+    rows = history(lambda inputs: inputs | {"loan_amount": rng.uniform(20_000, 150_000)})
+    (alarm,) = alarms(None, rows, adapter)
+    for by in (1, 2, 4, 5, 6, 10, alarm.before / alarm.during):
+        assert not test(rows, [], unit(by, field="loan_amount")).confirmed
+
+
+def test_settings_must_go_back_to_what_was_in_use(client, conn, model_body):
+    rng = random.Random(6)
+    for i in range(200):
+        client.post("/v1/decisions", json=request(application(rng), f"a-{i}"))
+    body = train([(application(rng), rng.random() < 0.5) for _ in range(300)], rounds=10)
+    old, other = conn.execute("SELECT sha256 FROM model").fetchone()[0], model.save(conn, body)
+    rows = read(conn, OPERATOR)
+    for row in rows[100:]:  # as if the other model had made these
+        row["model_sha256"] = other
+        row["score"] = model.score(model.load(conn, other), row["features"])
+        row["answer"] = adapter.answer(row["score"], 0.5)
+    (release,) = found = releases(conn, rows, adapter)
+    assert (release.old, release.new) == (old, other) and release.changed > 0.1
+    window = {"from": release.start, "to": release.end}
+
+    def theory(sha256, **more):
+        return build({"kind": "wrong_model", "window": window, "correction": {"use_model": sha256}} | more)
+
+    assert test(rows, found, theory(old)).confirmed
+    assert "in use before" in test(rows, found, theory(other)).reason
+    assert "every supplier" in test(rows, found, theory(old, where={"supplier": "A"})).reason
+    harmless = [Release("model", old, other, release.start, release.end, 0.0)]
+    assert "harmless" in test(rows, harmless, theory(old)).reason
+
+
+def test_rules_alone_find_a_simple_unit_error():
+    rows = history(fraction)
+    (theory,) = by_rule(alarms(None, rows, adapter))
+    assert theory["correction"] == {"multiply_by": 100} and test(rows, [], build(theory)).confirmed
+
+
+def test_alarms_show_no_single_value():
+    rows = history(fraction)
+    exact = {value for row in rows for value in row["inputs"].values() if isinstance(value, float) and value != round(value)}
+    text = " ".join(describe(alarm) for alarm in alarms(None, rows, adapter))
+    assert not any(str(value) in text for value in exact) and "a-" not in json.dumps(text)
