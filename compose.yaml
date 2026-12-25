@@ -14,5 +14,23 @@ services:
       interval: 2s
       retries: 30
 
+  vault:
+    image: openbao/openbao:2.7.4
+    command: server
+    environment:
+      RECOURSE_UNSEAL_KEY: ${RECOURSE_UNSEAL_KEY:?create .env first, see README}
+      RECOURSE_OPERATOR_TOKEN: ${RECOURSE_OPERATOR_TOKEN:?create .env first, see README}
+      RECOURSE_WORKER_TOKEN: ${RECOURSE_WORKER_TOKEN:?create .env first, see README}
+    ports:
+      - "127.0.0.1:8200:8200"
+    volumes:
+      - ./vault:/openbao/config:ro
+      - vault:/openbao/file
+    healthcheck:
+      test: ["CMD", "bao", "status", "-address=http://127.0.0.1:8200"]
+      interval: 2s
+      retries: 30
+
 volumes:
   db:
+  vault:
