@@ -1,10 +1,11 @@
 """Find who a fault affected.
 
-Run: uv run python -m recourse.recall fault.yaml
+Run: uv run python -m recourse.recall fault.yaml [results.csv]
 """
+import csv
 import sys
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass, fields
 from pathlib import Path
 
 import psycopg
@@ -94,3 +95,22 @@ def rings(results: list[Result]) -> dict[str, int]:
         "harmed": harmed,
         "cannot tell": count["cannot tell"],
     }
+
+
+def main():
+    fault = parse(Path(sys.argv[1]).read_text())
+    with psycopg.connect(DATABASE_URL) as conn:
+        results = recall(conn, fault, adapter)
+    for ring, count in rings(results).items():
+        print(f"{ring:12} {count:>7}")
+    for reason, count in Counter(r.reason for r in results if r.reason).items():
+        print(f"  {reason}: {count}")
+    if len(sys.argv) > 2:
+        with open(sys.argv[2], "w", newline="") as file:
+            writer = csv.writer(file)
+            writer.writerow(field.name for field in fields(Result))
+            writer.writerows(astuple(result) for result in results)
+
+
+if __name__ == "__main__":
+    main()

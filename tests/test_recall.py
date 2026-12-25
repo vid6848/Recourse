@@ -1,9 +1,12 @@
+import csv
 import random
+import subprocess
+import sys
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from conftest import application, request
+from conftest import TEST_URL, application, request
 from recourse import model
 from recourse.fault import parse
 from recourse.recall import recall, rings
@@ -99,3 +102,20 @@ def test_skipping_changes_no_result_and_saves_reruns(decisions, conn, model_body
     monkeypatch.setattr(model, "score", lambda *a: calls.append(1) or score(*a))
     recall(conn, fault(FRACTION), adapter)
     assert len(calls) == 2 * 60  # original and corrected, for touched decisions only
+
+
+def test_command_prints_rings_and_lists_people(decisions, tmp_path):
+    now = datetime.now(timezone.utc)
+    window = f"window: {{ from: {(now - timedelta(hours=1)).isoformat()}, to: {(now + timedelta(hours=1)).isoformat()} }}\n"
+    (tmp_path / "fault.yaml").write_text(window + FRACTION)
+    done = subprocess.run(
+        [sys.executable, "-m", "recourse.recall", tmp_path / "fault.yaml", tmp_path / "results.csv"],
+        env={"RECOURSE_DATABASE_URL": TEST_URL},
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    counts = dict(line.rsplit(maxsplit=1) for line in done.stdout.splitlines())
+    rows = list(csv.DictReader(open(tmp_path / "results.csv")))
+    assert len(rows) == int(counts["exposed"]) == 67
+    assert sum(row["ring"] == "harmed" for row in rows) == int(counts["harmed"])
