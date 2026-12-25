@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: recourse
+      POSTGRES_PASSWORD: recourse # local development only
+      POSTGRES_DB: recourse
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U recourse"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  db:
