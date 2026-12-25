@@ -87,6 +87,10 @@ class Tree:
 
     def consistency(self, size: int) -> list[bytes]:
         """The hashes that show the first `size` leaves have not changed since."""
+        if not 0 <= size <= len(self.leaves):
+            raise LookupError("the earlier checkpoint is longer than this log")
+        if size == 0:
+            return []
         low, high, path = 0, len(self.leaves), []
         while size != high:
             middle = split(low, high)
