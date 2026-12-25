@@ -7,10 +7,11 @@ import pytest
 from conftest import OPERATOR, application, request
 from recourse import model
 from recourse.clues import Release, read, releases
+from recourse.correct import correct
 from recourse.fault import build
 from recourse.monitor import alarms, describe
 from recourse.settings import adapter
-from recourse.theory import by_rule, test
+from recourse.theory import confirmed_by_rule, test
 from recourse.train_mortgage import train
 
 START = datetime(2026, 3, 1, tzinfo=timezone.utc)
@@ -105,10 +106,23 @@ def test_settings_must_go_back_to_what_was_in_use(client, conn, model_body):
     assert "harmless" in test(rows, harmless, theory(old)).reason
 
 
+def test_swapped_inputs():
+    def swap(inputs):
+        return inputs | {"loan_amount": inputs[FIELD], FIELD: inputs["loan_amount"]}
+
+    rows = history(swap)
+    (found,) = confirmed_by_rule(rows, [], alarms(None, rows, adapter))
+    assert found.kind == "swapped_fields" and set(found.fields) == {"loan_amount", FIELD}
+    wrong = found.model_copy(update={"fields": ["loan_amount", "property_value"]})
+    assert not test(rows, [], wrong).confirmed
+    before, after = rows[900:1400], history()[900:1400]
+    assert all(correct(found, a, adapter)[0] == b["inputs"] for a, b in zip(before, after, strict=True) if a["supplier"] == "B")
+
+
 def test_rules_alone_find_a_simple_unit_error():
     rows = history(fraction)
-    (theory,) = by_rule(alarms(None, rows, adapter))
-    assert theory["correction"] == {"multiply_by": 100} and test(rows, [], build(theory)).confirmed
+    (theory,) = confirmed_by_rule(rows, [], alarms(None, rows, adapter))
+    assert theory.correction.multiply_by == 100
 
 
 def test_alarms_show_no_single_value():

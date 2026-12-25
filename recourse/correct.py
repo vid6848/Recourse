@@ -1,5 +1,5 @@
 """Work out what a decision's inputs, models and cutoff should have been."""
-from recourse.fault import BadTraining, Fault, UnitError, WrongCutoff, WrongModel
+from recourse.fault import BadTraining, Fault, SwappedFields, UnitError, WrongCutoff, WrongModel
 
 
 def correct(fault: Fault, capsule: dict, adapter) -> tuple[dict, list[str], float]:
@@ -11,6 +11,9 @@ def correct(fault: Fault, capsule: dict, adapter) -> tuple[dict, list[str], floa
             if value is not None:
                 inputs = inputs | {fault.field: value * fault.correction.multiply_by}
                 inputs = adapter.Input(**inputs).model_dump()
+        case SwappedFields():
+            one, other = fault.fields
+            inputs = adapter.Input(**inputs | {one: inputs[other], other: inputs[one]}).model_dump()
         case WrongCutoff():
             cutoff = fault.correction.set_cutoff
         case WrongModel():

@@ -3,11 +3,12 @@
 A confirmed theory still needs a person: a rule can show that a new cutoff changed answers, not that it was a mistake.
 """
 from dataclasses import dataclass
+from itertools import combinations
 
 import numpy as np
 
 from recourse.clues import SMALLEST, Release, Shift, column, distance
-from recourse.fault import Fault, UnitError, WrongCutoff, WrongModel
+from recourse.fault import Fault, SwappedFields, UnitError, WrongCutoff, WrongModel, build
 from recourse.monitor import CHANGED, HEALTHY, LIMIT
 
 LOOKS_NORMAL = 1.63  # healthy data passes 99 times in 100
@@ -24,6 +25,8 @@ def test(rows: list[dict], found: list[Release], fault: Fault, healthy: int = HE
     match fault:
         case UnitError():
             return unit(rows, fault, healthy)
+        case SwappedFields():
+            return swapped(rows, fault, healthy)
         case WrongCutoff():
             return setting(found, fault, "cutoff", fault.correction.set_cutoff)
         case WrongModel():
@@ -34,16 +37,35 @@ def test(rows: list[dict], found: list[Release], fault: Fault, healthy: int = HE
 test.__test__ = False  # not a pytest test
 
 
-def unit(rows: list[dict], fault: UnitError, healthy: int) -> Verdict:
+def periods(rows: list[dict], fault: Fault, healthy: int) -> tuple[list[dict], list[dict]] | None:
+    """This supplier's healthy decisions, and those in the window. None if either is too small to judge."""
     if fault.where is None:
-        return Verdict(False, "a unit error needs a supplier")
-    name = f"supplier {fault.where.supplier}'s {fault.field}"
+        return None
     mine = [row for row in rows if row["supplier"] == fault.where.supplier]
-    usual = column([row for row in mine if row["seq"] <= rows[healthy - 1]["seq"]], fault.field)
+    usual = [row for row in mine if row["seq"] <= rows[healthy - 1]["seq"]]
     window = [row for row in mine if fault.window.start <= row["decided_at"] < fault.window.end]
-    if len(usual) < SMALLEST or len(window) < SMALLEST:
-        return Verdict(False, f"too few decisions to test {name}")
-    during = column(window, fault.field)
+    return (usual, window) if min(len(usual), len(window)) >= SMALLEST else None
+
+
+def swapped(rows: list[dict], fault: SwappedFields, healthy: int) -> Verdict:
+    both = periods(rows, fault, healthy)
+    if both is None:
+        return Verdict(False, "swapped inputs need a supplier with enough decisions in the window")
+    usual, window = both
+    for one, other in (fault.fields, fault.fields[::-1]):
+        if distance(column(usual, one), column(window, one)) <= LIMIT:
+            return Verdict(False, f"{one} looked normal in this window, so it was not swapped")
+        if distance(column(usual, one), column(window, other)) > LOOKS_NORMAL:
+            return Verdict(False, f"{other} does not look like the usual {one}, so these two were not swapped")
+    return Verdict(True, f"after swapping {fault.fields[0]} and {fault.fields[1]} back, both look normal again")
+
+
+def unit(rows: list[dict], fault: UnitError, healthy: int) -> Verdict:
+    both = periods(rows, fault, healthy)
+    if both is None:
+        return Verdict(False, "a unit error needs a supplier with enough decisions, but there are too few")
+    name = f"supplier {fault.where.supplier}'s {fault.field}"
+    usual, during = (column(each, fault.field) for each in both)
     if distance(usual, during) <= LIMIT:
         return Verdict(False, f"{name} looked normal in this window, so there is nothing to correct")
     corrected = during * fault.correction.multiply_by
@@ -72,12 +94,36 @@ def setting(found: list[Release], fault: Fault, kind: str, value) -> Verdict:
     return Verdict(True, f"the new {kind} changed {release.changed:.1%} of answers")
 
 
+def confirmed_by_rule(rows: list[dict], found: list[Release], alarms: list[Shift | Release]) -> list[Fault]:
+    """Every confirmed theory, but only one for each thing that moved."""
+    confirmed, explained = [], set()
+    for fault in map(build, by_rule(alarms)):
+        about = {fault.kind} if fault.where is None else {(fault.where.supplier, f) for f in fields_of(fault)}
+        if not about & explained and test(rows, found, fault).confirmed:
+            confirmed.append(fault)
+            explained |= about
+    return confirmed
+
+
+def fields_of(fault: UnitError | SwappedFields) -> list[str]:
+    return fault.fields if isinstance(fault, SwappedFields) else [fault.field]
+
+
 SIMPLE = (1000, 100, 52, 26, 24, 12, 4, 0.25, 1 / 12, 0.01, 0.001)  # common unit mistakes
 
 
 def by_rule(alarms: list[Shift | Release]) -> list[dict]:
-    """Theories worth trying without any AI: undo each release, and scale each shifted input by the nearest simple number."""
+    """Theories worth trying without any AI: undo each release, swap inputs that moved together, and scale each
+    input that moved, first by the nearest common unit mistake and then by the measured ratio.
+    """
     theories = []
+    moved = [alarm for alarm in alarms if isinstance(alarm, Shift)]
+    for one, other in combinations(moved, 2):
+        if one.supplier == other.supplier:
+            window = {"from": min(one.start, other.start), "to": max(one.end, other.end)}
+            theories.append(
+                {"kind": "swapped_fields", "fields": [one.field, other.field], "where": {"supplier": one.supplier}, "window": window}
+            )
     for alarm in alarms:
         window = {"from": alarm.start, "to": alarm.end}
         if isinstance(alarm, Release):
@@ -86,13 +132,14 @@ def by_rule(alarms: list[Shift | Release]) -> list[dict]:
         elif alarm.during and alarm.before / alarm.during > 0:
             ratio = alarm.before / alarm.during
             nearest = min(SIMPLE, key=lambda each: abs(np.log(each / ratio)))
-            theories.append(
+            theories += [
                 {
                     "kind": "unit_error",
                     "field": alarm.field,
                     "where": {"supplier": alarm.supplier},
                     "window": window,
-                    "correction": {"multiply_by": nearest},
+                    "correction": {"multiply_by": by},
                 }
-            )
+                for by in (nearest, float(f"{ratio:.2g}"))
+            ]
     return theories

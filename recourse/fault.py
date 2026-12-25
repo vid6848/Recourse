@@ -63,6 +63,19 @@ class UnitError(AnyFault):
     correction: MultiplyBy
 
 
+class SwappedFields(AnyFault):
+    """Two inputs arrived in each other's place. The correction is to swap them back."""
+
+    kind: Literal["swapped_fields"]
+    fields: list[Literal[tuple(sorted(adapter.NUMBER_FIELDS))]] = Field(min_length=2, max_length=2)
+
+    @model_validator(mode="after")
+    def different(self):
+        if self.fields[0] == self.fields[1]:
+            raise ValueError("a field cannot be swapped with itself")
+        return self
+
+
 class WrongCutoff(AnyFault):
     kind: Literal["wrong_cutoff"]
     correction: SetCutoff
@@ -78,7 +91,7 @@ class BadTraining(AnyFault):
     correction: UseModels
 
 
-Fault = Annotated[UnitError | WrongCutoff | WrongModel | BadTraining, Field(discriminator="kind")]
+Fault = Annotated[UnitError | SwappedFields | WrongCutoff | WrongModel | BadTraining, Field(discriminator="kind")]
 
 
 def parse(text: str) -> Fault:
