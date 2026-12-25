@@ -217,14 +217,14 @@ def reach(conn, vault, history: History, faults: list[Fault]) -> str:
 
 
 def ask_all(lived: list[History], written: dict) -> dict[tuple[int, int], Finding]:
-    """Every investigation at once, because the server answers many together."""
+    """Several investigations at once. More than this fill the GPU's memory and slow each other down."""
 
     def one(key):
         history = lived[key[0]]
         seeded = partial(ask, seed=key[1])
         return key, investigate(history.rows, history.found, history.alarms, written[key], ask=seeded)
 
-    with ThreadPoolExecutor(16) as pool:
+    with ThreadPoolExecutor(8) as pool:
         return dict(pool.map(one, written))
 
 
