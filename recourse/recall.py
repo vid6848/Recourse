@@ -1,0 +1,96 @@
+"""Find who a fault affected.
+
+Run: uv run python -m recourse.recall fault.yaml
+"""
+import sys
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+import psycopg
+from psycopg.rows import dict_row
+
+from recourse import model
+from recourse.correct import correct
+from recourse.fault import Fault, parse
+from recourse.replay import check
+from recourse.settings import DATABASE_URL, adapter
+
+
+@dataclass
+class Result:
+    """The furthest ring one exposed decision reached."""
+
+    seq: int
+    application_id: str | None
+    ring: str  # untouched, touched, changed, harmed or cannot tell
+    original: str
+    corrected: str | None = None
+    reason: str | None = None
+
+
+EXPOSED = """
+SELECT * FROM capsule
+WHERE decided_at >= %(start)s AND decided_at < %(end)s
+  AND (%(supplier)s::text IS NULL OR supplier = %(supplier)s OR supplier IS NULL)
+ORDER BY seq
+"""
+
+
+def recall(conn, fault: Fault, adapter, skip: bool = True) -> list[Result]:
+    """Place each exposed decision in a ring. skip=False reruns untouched decisions too."""
+    supplier = fault.where.supplier if fault.where else None
+    boosters = {}
+
+    def booster(sha256):
+        if sha256 not in boosters:
+            boosters[sha256] = model.load(conn, sha256)
+        return boosters[sha256]
+
+    def place(capsule) -> Result:
+        def result(ring, **more):
+            return Result(capsule["seq"], capsule["application_id"], ring, capsule["answer"], **more)
+
+        if supplier and capsule["supplier"] is None:
+            return result("cannot tell", reason="supplier not recorded")
+        if capsule["code_sha256"] != adapter.CODE_SHA256:
+            return result("cannot tell", reason="feature code changed")
+        try:
+            inputs, model_sha256, cutoff = correct(fault, capsule, adapter)
+            features = adapter.features(inputs)
+        except (KeyError, TypeError, ValueError):
+            return result("cannot tell", reason="inputs cannot be corrected")
+        touched = (features, model_sha256, cutoff) != (
+            capsule["features"],
+            capsule["model_sha256"],
+            capsule["cutoff"],
+        )
+        # Same model inputs, model and cutoff must give the same answer, so there is no need to rerun.
+        if not touched and skip:
+            return result("untouched")
+        reason = check(capsule, booster(capsule["model_sha256"]), adapter)
+        if reason:
+            return result("cannot tell", reason=reason)
+        corrected = adapter.answer(model.score(booster(model_sha256), features), cutoff)
+        if corrected == capsule["answer"]:
+            return result("touched" if touched else "untouched", corrected=corrected)
+        ring = "harmed" if adapter.harmed(capsule["answer"], corrected) else "changed"
+        return result(ring, corrected=corrected)
+
+    where = {"start": fault.window.start, "end": fault.window.end, "supplier": supplier}
+    with conn.transaction(), conn.cursor(name="recall", row_factory=dict_row) as capsules:
+        return [place(capsule) for capsule in capsules.execute(EXPOSED, where)]
+
+
+def rings(results: list[Result]) -> dict[str, int]:
+    """Each ring includes the ones inside it. "Cannot tell" is counted separately."""
+    count = Counter(result.ring for result in results)
+    harmed = count["harmed"]
+    changed = harmed + count["changed"]
+    return {
+        "exposed": len(results),
+        "touched": changed + count["touched"],
+        "changed": changed,
+        "harmed": harmed,
+        "cannot tell": count["cannot tell"],
+    }
