@@ -4,7 +4,7 @@
 
 When a company finds out its AI was wrong, rolling back the model fixes tomorrow's decisions. The people it wrongly rejected yesterday stay rejected. Recourse finds them, works out what the answer should have been, repairs each case with human approval, and leaves proof that anyone can check.
 
-> **Status: early build.** Recording decisions, replaying them, finding who a known fault harmed, sending approved remedies to a simulated bank and proving it afterwards all work ([results](#results-so-far), [try it](#run-it)). There is no login yet, and diagnosis is still a design. Numbers marked *target* are goals.
+> **Status: early build.** Recording decisions, replaying them, finding who a known fault harmed, sending approved remedies to a simulated bank, proving it afterwards and suggesting what broke all work ([results](#results-so-far), [try it](#run-it)). There is no login or console yet. Numbers marked *target* are goals.
 
 ## Why this matters
 
@@ -18,7 +18,7 @@ After a fault like this, a company must answer four questions. Who was affected?
 | Step | What happens |
 |---|---|
 | **1. Record** | Every AI decision is saved with its encrypted inputs and exact model, code and settings |
-| **2. Diagnose** | An AI investigator suggests what broke, and experiments confirm or reject each theory |
+| **2. Diagnose** | A monitor raises alarms, an AI investigator suggests what broke, and code tests each suggested fault |
 | **3. Replay** | Affected decisions are rerun with the fault removed |
 | **4. Repair** | Each harmed person gets a proposed remedy, which two people must approve |
 | **5. Prove** | A signed evidence file is exported, and a separate program verifies it |
@@ -51,7 +51,7 @@ flowchart LR
     API <-->|"wrap keys, sign"| BAO["OpenBao<br/>vault"]
     PG <-->|"claim jobs"| W["Replay workers<br/>2 or more"]
     W <-->|"unlock for open cases"| BAO
-    INV["AI investigator"] <-->|"theories and<br/>experiment results"| API
+    INV["AI investigator"] <-->|"theories and<br/>test results"| API
     UI["Console<br/>React"] <--> API
     API -->|"approved remedy"| APP
     API -->|"evidence file"| VER["Verifier<br/>Go"]
@@ -70,9 +70,8 @@ sequenceDiagram
     participant P as Two approvers
     participant L as Audit log
 
-    M->>I: Approval rate dropped
-    I->>R: Test my theories on a sample
-    R-->>I: One theory confirmed
+    M->>I: Alarms, and the business's notes
+    I->>I: Code tests each theory on the records
     I->>P: Confirm the fault and its dates
     P-->>R: Confirmed, replay the touched decisions
     R-->>P: Changed, harmed and cannot tell
@@ -114,12 +113,18 @@ correction: { multiply_by: 12 }
 |---|---|
 | Original loan decision | The model being protected |
 | Suggesting what broke | **AI investigator** |
-| Confirming what broke | Controlled experiments, then a person |
+| Confirming what broke | Fixed tests in code, then a person |
 | Finding who was harmed | Replay |
 | Drafting the explanation | **AI**, checked by a person |
 | Approving a remedy | Two people |
 
-The investigator gets four read-only tools: list recent changes, compare two versions, read summary statistics and request a sample replay. It never sees personal data and cannot approve or pay anything. Text from complaints and logs is treated as untrusted.
+The investigator is an open model, Qwen3.8 27B. It reads the monitor's alarms, which hold typical values rounded to two figures, and the notes the business wrote about its own changes. It never sees one person's data, and it cannot open a case, approve or pay anything.
+
+For each alarm, it names a cause from a fixed list. Code builds the fault file and tests it: a corrected input must look normal again, and a new setting must have changed real answers. A failed theory goes back with the reason, for up to five turns. Simple rules then try whatever is left.
+
+**The one answer code cannot test is "this change was intended".** It must point to a note, but code cannot judge whether the note really says so. A person has to check it.
+
+The scores below used a rented GPU, so the summaries and notes left the computer. The model sits behind the common chat format, so a company could run the same one on its own machines.
 
 ## Security
 
@@ -141,7 +146,7 @@ The log proves that records were not changed after they were saved. It cannot pr
 | Model versions | **MLflow** | Tracks training data, settings and model files |
 | Database, queue and log | **PostgreSQL** | One system to run, with real transactions |
 | Vault | **OpenBao** | Open-source fork of HashiCorp Vault |
-| Investigator | **Hosted LLM** | Behind one small interface, so the provider can be swapped. Tests use saved replies, so they are free and repeatable |
+| Investigator | **Qwen3.8 27B on vLLM** | An open model that a company can run itself. Rented by the second on Modal here. Tests use handwritten replies, so they are free and repeatable |
 | Verifier | **Go** | A single program with no setup |
 | Console | **React, TypeScript, Vite** | Case review and approvals |
 | Running it | **Docker Compose, GitHub Actions** | One command locally, and tests on each push |
@@ -307,6 +312,22 @@ To find who a fault affected, write a [fault file](#the-important-parts) and lis
 uv run python -m recourse.recall fault.yaml results.csv
 ```
 
+To look for a fault without knowing the cause, run the monitor. The number is how many decisions at the start were healthy:
+
+```bash
+uv run python -m recourse.monitor 600
+```
+
+The investigator needs a model server. This one uses a [Modal](https://modal.com) account and costs about $2 an hour while it runs. It stops after 5 idle minutes and takes about 5 minutes to start again. Any server with the common chat format works if it calls its model `investigator`:
+
+```bash
+uvx modal deploy deploy/model.py
+uvx modal workspace proxy-tokens create
+uvx modal workspace proxy-tokens allow <token id> main
+# add to .env: RECOURSE_LLM_URL=<server address>/v1 and RECOURSE_LLM_KEY=<token id>.<token secret>
+uv run python -m recourse.investigator 600
+```
+
 To repair a case, start the simulated remedy desk and two workers, each in its own terminal:
 
 ```bash
@@ -359,6 +380,16 @@ curl -L -o data/new-hampshire.csv 'https://ffiec.cfpb.gov/v2/data-browser-api/vi
 uv run python -m faultlab.score data/vermont.csv
 uv run python -m faultlab.score data/vermont.csv data/new-hampshire.csv
 uv run python -m faultlab.crash data/vermont.csv
+uv run python -m faultlab.retrain data/vermont.csv
+```
+
+The diagnosis scores need the model server and take 5 to 15 minutes for each command. Without `--ai`, only the simple methods are scored:
+
+```bash
+uv run python -m faultlab.diagnose --ai data/vermont.csv
+uv run python -m faultlab.diagnose --ai --hard data/vermont.csv
+uv run python -m faultlab.diagnose --ai data/vermont.csv data/new-hampshire.csv
+uv run python -m faultlab.diagnose --ai --hard data/vermont.csv data/new-hampshire.csv
 ```
 
 On 25 December 2026, all 6,985 decisions replayed to exactly the same score on an Apple silicon Mac.
@@ -370,6 +401,7 @@ recourse/
 ├── recourse/            Python: API, workers, replay, investigator, log
 ├── verifier/            Go: checks evidence files
 ├── vault/               Vault settings
+├── deploy/              The investigator's model server
 ├── console/             React: cases, rings, approvals
 ├── faultlab/            Hidden faults, clean twin and scoring
 ├── experiments/         Early feasibility check
