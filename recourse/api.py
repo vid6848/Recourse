@@ -7,16 +7,17 @@ import os
 from contextlib import asynccontextmanager
 from uuid import UUID
 
+import httpx
 import psycopg
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from psycopg.rows import dict_row
-from psycopg.types.json import Json
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict, Field
 
-from recourse import model, schema
-from recourse.settings import DATABASE_URL, adapter
+from recourse import keys, model, schema
+from recourse.settings import DATABASE_URL, adapter, secret
+from recourse.vault import Vault
 
 log = logging.getLogger(__name__)
 
@@ -26,8 +27,8 @@ SHOWN = "id, seq, application_id, supplier, decided_at, model_sha256, code_sha25
 RECORD = f"""
 WITH next AS (UPDATE capsule_counter SET last = last + 1 RETURNING last)
 INSERT INTO capsule
-    (seq, decided_at, application_id, supplier, inputs, features, model_sha256, code_sha256, cutoff, score, answer)
-SELECT last, clock_timestamp(), %s, %s, %s, %s, %s, %s, %s, %s, %s FROM next
+    (seq, decided_at, application_id, supplier, sealed, model_sha256, code_sha256, cutoff, score, answer)
+SELECT last, clock_timestamp(), %s, %s, %s, %s, %s, %s, %s, %s FROM next
 RETURNING {SHOWN}
 """
 
@@ -56,6 +57,7 @@ def create_app(database_url: str, model_sha256: str, cutoff: float) -> FastAPI:
                 schema.create(conn)
                 app.state.booster = model.load(conn, model_sha256)
             app.state.pool = pool
+            app.state.vault = Vault(secret("RECOURSE_OPERATOR_TOKEN"))
             yield
 
     app = FastAPI(title="Recourse", lifespan=lifespan)
@@ -66,19 +68,25 @@ def create_app(database_url: str, model_sha256: str, cutoff: float) -> FastAPI:
         # A decision that was not recorded could never be recalled, so none is returned.
         return JSONResponse({"detail": "database unavailable, no decision returned"}, 503)
 
+    @app.exception_handler(httpx.HTTPError)
+    def vault_failed(request, error):
+        log.error("vault error", exc_info=error)
+        return JSONResponse({"detail": "vault unavailable, no decision returned"}, 503)
+
     @app.post("/v1/decisions", status_code=201)
     def decide(application: Application):
         inputs = application.inputs.model_dump()
         features = adapter.features(inputs)
         score = model.score(app.state.booster, features)
         with app.state.pool.connection() as conn:
+            # Before RECORD, whose lock would otherwise make every decision wait for the vault.
+            key = keys.person_key(conn, app.state.vault, application.application_id)
             row = conn.execute(
                 RECORD,
                 (
                     application.application_id,
                     application.supplier,
-                    Json(inputs),
-                    Json(features),
+                    keys.seal(key, [inputs, features]),
                     model_sha256,
                     adapter.CODE_SHA256,
                     cutoff,

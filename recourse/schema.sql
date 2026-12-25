@@ -5,13 +5,11 @@ CREATE TABLE IF NOT EXISTS model (
 );
 
 -- One row per decision. The decision and its capsule are the same row, so neither can exist alone.
--- json, unlike jsonb, keeps numbers exactly as written.
 CREATE TABLE IF NOT EXISTS capsule (
     id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     seq          bigint NOT NULL UNIQUE,
     decided_at   timestamptz NOT NULL,
-    inputs       json NOT NULL,
-    features     json NOT NULL,
+    sealed       bytea NOT NULL,  -- inputs and model inputs, encrypted with the person's key
     model_sha256 text NOT NULL REFERENCES model,
     code_sha256  text NOT NULL,
     cutoff       double precision NOT NULL,
@@ -30,13 +28,28 @@ CREATE TABLE IF NOT EXISTS capsule_counter (
 );
 INSERT INTO capsule_counter (last) VALUES (0) ON CONFLICT DO NOTHING;
 
+-- Each key is locked by the vault. Deleting a row makes that person's records unreadable.
+CREATE TABLE IF NOT EXISTS person_key (
+    application_id text PRIMARY KEY,
+    wrapped        text NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS recall_case (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     fault       text NOT NULL UNIQUE,  -- so the same recall cannot be opened, and repaired, twice
     proposed_by text NOT NULL CHECK (proposed_by = lower(btrim(proposed_by)) AND proposed_by <> ''),
     opened_at   timestamptz NOT NULL DEFAULT now(),
+    vault_key   text,  -- unlocks this case's copies in case_key; null once replay has finished
     UNIQUE (id, proposed_by)
 );
+
+CREATE TABLE IF NOT EXISTS case_key (
+    case_id        bigint NOT NULL REFERENCES recall_case,
+    application_id text NOT NULL,
+    wrapped        text NOT NULL,
+    PRIMARY KEY (case_id, application_id)
+);
+CREATE INDEX IF NOT EXISTS case_key_by_person ON case_key (application_id);
 
 -- A batch of decisions to replay, or of remedies to send.
 CREATE TABLE IF NOT EXISTS job (
