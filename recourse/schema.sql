@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS recall_case (
     fault       text NOT NULL UNIQUE,  -- so the same recall cannot be opened, and repaired, twice
     proposed_by text NOT NULL CHECK (proposed_by = lower(btrim(proposed_by)) AND proposed_by <> ''),
     opened_at   timestamptz NOT NULL DEFAULT now(),
+    closed_at   timestamptz,
     vault_key   text,  -- unlocks this case's copies in case_key; null once replay has finished
     UNIQUE (id, proposed_by)
 );
@@ -97,3 +98,18 @@ CREATE TABLE IF NOT EXISTS approval (
     FOREIGN KEY (case_id, proposed_by) REFERENCES recall_case (id, proposed_by),
     CHECK (person <> proposed_by)
 );
+
+-- Decisions and case events, in the order they were committed.
+CREATE TABLE IF NOT EXISTS log (
+    position bigint PRIMARY KEY,
+    case_id  bigint,  -- null for a decision
+    entry    text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS log_by_case ON log (case_id) WHERE case_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS log_head (
+    only_row boolean PRIMARY KEY DEFAULT true CHECK (only_row),
+    id       uuid NOT NULL DEFAULT gen_random_uuid(),  -- so a checkpoint of one log cannot pass for another's
+    last     bigint NOT NULL
+);
+INSERT INTO log_head (last) VALUES (0) ON CONFLICT DO NOTHING;

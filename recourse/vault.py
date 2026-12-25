@@ -39,6 +39,12 @@ class Vault:
         batch = [{"plaintext": b64encode(key).decode()} for key in keys]
         return [each["ciphertext"] for each in self.post(f"encrypt/{name}", batch_input=batch)["batch_results"]]
 
+    def sign(self, text: bytes) -> str:
+        return self.post("sign/log", input=b64encode(text).decode())["signature"].removeprefix("vault:v1:")
+
+    def log_public_key(self) -> str:
+        return self.http.get("keys/log").raise_for_status().json()["data"]["keys"]["1"]["public_key"]
+
     def delete_case_key(self, name: str):
         reply = self.http.delete(f"keys/{name}")
         if "not found" not in reply.text:  # another worker may have deleted it first
