@@ -75,13 +75,13 @@ def recall(conn, vault, fault: Fault, adapter, skip: bool = True, case_id=None, 
         if capsule["inputs"] is None:
             return result("cannot tell", reason="inputs cannot be unlocked")
         try:
-            inputs, model_sha256, cutoff = correct(fault, capsule, adapter)
+            inputs, models, cutoff = correct(fault, capsule, adapter)
             features = adapter.features(inputs)
         except (KeyError, TypeError, ValueError):
             return result("cannot tell", reason="inputs cannot be corrected")
-        touched = (features, model_sha256, cutoff) != (
+        touched = (features, models, cutoff) != (
             capsule["features"],
-            capsule["model_sha256"],
+            [capsule["model_sha256"]],
             capsule["cutoff"],
         )
         # Same model inputs, model and cutoff must give the same answer, so there is no need to rerun.
@@ -90,7 +90,10 @@ def recall(conn, vault, fault: Fault, adapter, skip: bool = True, case_id=None, 
         reason = check(capsule, booster(capsule["model_sha256"]), adapter)
         if reason:
             return result("cannot tell", reason=reason)
-        corrected = adapter.answer(model.score(booster(model_sha256), features), cutoff)
+        answers = {adapter.answer(model.score(booster(sha256), features), cutoff) for sha256 in models}
+        if len(answers) > 1:
+            return result("cannot tell", reason="clean models disagree")
+        (corrected,) = answers
         if corrected == capsule["answer"]:
             return result("touched" if touched else "untouched", corrected=corrected)
         ring = "harmed" if adapter.harmed(capsule["answer"], corrected) else "changed"

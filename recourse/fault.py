@@ -40,6 +40,18 @@ class UseModel(Strict):
     use_model: str = Field(pattern="^[0-9a-f]{64}$")
 
 
+class UseModels(Strict):
+    """Clean retrainings. Two could disagree by chance, so all of them must agree."""
+
+    use_models: list[Annotated[str, Field(pattern="^[0-9a-f]{64}$")]] = Field(min_length=5)
+
+    @model_validator(mode="after")
+    def different(self):
+        if len(set(self.use_models)) < len(self.use_models):
+            raise ValueError("the same model is listed twice")
+        return self
+
+
 class AnyFault(Strict):
     where: Where | None = None
     window: Window
@@ -61,7 +73,12 @@ class WrongModel(AnyFault):
     correction: UseModel
 
 
-Fault = Annotated[UnitError | WrongCutoff | WrongModel, Field(discriminator="kind")]
+class BadTraining(AnyFault):
+    kind: Literal["bad_training"]
+    correction: UseModels
+
+
+Fault = Annotated[UnitError | WrongCutoff | WrongModel | BadTraining, Field(discriminator="kind")]
 
 
 def parse(text: str) -> Fault:

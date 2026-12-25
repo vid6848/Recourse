@@ -11,7 +11,7 @@ from recourse import model
 from recourse.fault import parse
 from recourse.recall import recall, rings
 from recourse.settings import adapter
-from recourse.train_mortgage import train
+from recourse.train_mortgage import clean_models, train
 
 
 def fault(rest, start=None, end=None):
@@ -102,6 +102,21 @@ def test_skipping_changes_no_result_and_saves_reruns(decisions, conn, model_body
     monkeypatch.setattr(model, "score", lambda *a: calls.append(1) or score(*a))
     recall(conn, OPERATOR, fault(FRACTION), adapter)
     assert len(calls) == 2 * 60  # original and corrected, for touched decisions only
+
+
+def test_a_retrained_model_blames_only_when_all_five_agree(client, conn, model_body):
+    rng = random.Random(14)
+    for i in range(150):
+        client.post("/v1/decisions", json=request(application(rng), f"a-{i}"))
+    rows = [(a, a["loan_to_value_ratio"] + rng.gauss(0, 20) < 90) for a in (application(rng) for _ in range(300))]
+    shas = [model.save(conn, body) for body in clean_models(rows)]
+    assert len(set(shas)) == 5
+    votes = [recall(conn, OPERATOR, fault(f"kind: wrong_model\ncorrection: {{ use_model: {sha} }}"), adapter) for sha in shas]
+    together = recall(conn, OPERATOR, fault(f"kind: bad_training\ncorrection: {{ use_models: {shas} }}"), adapter)
+    for result, *single in zip(together, *votes, strict=True):
+        rings_seen = {r.ring for r in single}
+        assert result.ring == (rings_seen.pop() if len(rings_seen) == 1 else "cannot tell")
+    assert {r.ring for r in together} >= {"touched", "harmed", "cannot tell"}
 
 
 def test_command_prints_rings_and_lists_people(decisions, tmp_path):

@@ -18,9 +18,9 @@ def capsule(**change):
 
 def test_unit_error_changes_only_its_field():
     before = capsule()
-    inputs, model_sha256, cutoff = correct(MONTHLY, before, adapter)
+    inputs, models, cutoff = correct(MONTHLY, before, adapter)
     assert inputs == before["inputs"] | {"income": 60.0}
-    assert (model_sha256, cutoff) == ("a" * 64, 0.65)
+    assert (models, cutoff) == (["a" * 64], 0.65)
     assert before["inputs"]["income"] == 5.0
 
 
@@ -37,4 +37,4 @@ def test_cutoff_and_model():
     fault = parse(WINDOW + "kind: wrong_cutoff\ncorrection: { set_cutoff: 0.5 }")
     assert correct(fault, capsule(), adapter)[2] == 0.5
     fault = parse(WINDOW + f"kind: wrong_model\ncorrection: {{ use_model: {'b' * 64} }}")
-    assert correct(fault, capsule(), adapter)[1] == "b" * 64
+    assert correct(fault, capsule(), adapter)[1] == ["b" * 64]

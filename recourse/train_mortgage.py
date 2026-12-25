@@ -1,6 +1,7 @@
 """Train the loan model and store it. Prints the fingerprint the API needs.
 
 Run: uv run python -m recourse.train_mortgage data/vermont.csv
+     uv run python -m recourse.train_mortgage data/vermont.csv --clean  (five models for a bad_training fault)
 """
 import csv
 import random
@@ -52,8 +53,23 @@ def train(rows: list, seed: int = 0, rounds: int = 200) -> bytes:
     return bytes(booster.save_raw("ubj"))
 
 
+def resampled(rows: list, seed: int) -> list:
+    """As many rows, drawn at random with repeats. The training itself has no randomness, so a seed alone changes nothing."""
+    return random.Random(seed).choices(rows, k=len(rows))
+
+
+def clean_models(rows: list, count: int = 5) -> list[bytes]:
+    return [train(resampled(rows, seed)) for seed in range(1, count + 1)]
+
+
 def main():
     training, held_out = split(sys.argv[1])
+    if "--clean" in sys.argv[2:]:
+        with psycopg.connect(DATABASE_URL) as conn:
+            schema.create(conn)
+            for body in clean_models(training):
+                print(model.save(conn, body))
+        return
     body = train(training)
     booster = xgb.Booster({"nthread": 1, "eval_metric": "auc"})
     booster.load_model(bytearray(body))

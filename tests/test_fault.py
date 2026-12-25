@@ -22,6 +22,15 @@ def test_reads_each_kind():
     assert parse(window + f"kind: wrong_model\ncorrection: {{ use_model: {model} }}").correction.use_model == model
 
 
+def test_bad_training_needs_five_different_models():
+    window = "kind: bad_training\nwindow: { from: 2026-03-03T00:00:00Z, to: 2026-03-20T00:00:00Z }\n"
+    models = [str(i) * 64 for i in range(5)]
+    assert parse(window + f"correction: {{ use_models: {models} }}").correction.use_models == models
+    for bad in (models[:4], models[:4] + models[:1]):
+        with pytest.raises(ValueError):
+            parse(window + f"correction: {{ use_models: {bad} }}")
+
+
 @pytest.mark.parametrize(
     "old, new",
     [
