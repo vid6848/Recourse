@@ -13,22 +13,31 @@ from fastapi.responses import JSONResponse
 from psycopg.rows import dict_row
 from psycopg.types.json import Json
 from psycopg_pool import ConnectionPool
+from pydantic import BaseModel, ConfigDict, Field
 
 from recourse import model, schema
 from recourse.settings import DATABASE_URL, adapter
 
 log = logging.getLogger(__name__)
 
-SHOWN = "id, seq, decided_at, model_sha256, code_sha256, cutoff, score, answer"
+SHOWN = "id, seq, application_id, supplier, decided_at, model_sha256, code_sha256, cutoff, score, answer"
 
 # The counter row stays locked until commit, so numbers and times are in the same order.
 RECORD = f"""
 WITH next AS (UPDATE capsule_counter SET last = last + 1 RETURNING last)
 INSERT INTO capsule
-    (seq, decided_at, inputs, features, model_sha256, code_sha256, cutoff, score, answer)
-SELECT last, clock_timestamp(), %s, %s, %s, %s, %s, %s, %s FROM next
+    (seq, decided_at, application_id, supplier, inputs, features, model_sha256, code_sha256, cutoff, score, answer)
+SELECT last, clock_timestamp(), %s, %s, %s, %s, %s, %s, %s, %s, %s FROM next
 RETURNING {SHOWN}
 """
+
+
+class Application(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    application_id: str = Field(min_length=1, max_length=100)
+    supplier: str = Field(min_length=1, max_length=100)  # who sent the data
+    inputs: adapter.Input
 
 
 def create_app(database_url: str, model_sha256: str, cutoff: float) -> FastAPI:
@@ -58,14 +67,16 @@ def create_app(database_url: str, model_sha256: str, cutoff: float) -> FastAPI:
         return JSONResponse({"detail": "database unavailable, no decision returned"}, 503)
 
     @app.post("/v1/decisions", status_code=201)
-    def decide(application: adapter.Input):
-        inputs = application.model_dump()
+    def decide(application: Application):
+        inputs = application.inputs.model_dump()
         features = adapter.features(inputs)
         score = model.score(app.state.booster, features)
         with app.state.pool.connection() as conn:
             row = conn.execute(
                 RECORD,
                 (
+                    application.application_id,
+                    application.supplier,
                     Json(inputs),
                     Json(features),
                     model_sha256,

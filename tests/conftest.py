@@ -26,6 +26,10 @@ def application(rng: random.Random) -> dict:
     }
 
 
+def request(inputs: dict, application_id: str = "a-1", supplier: str = "A") -> dict:
+    return {"application_id": application_id, "supplier": supplier, "inputs": inputs}
+
+
 @pytest.fixture(scope="session")
 def model_body():
     rng = random.Random(1)

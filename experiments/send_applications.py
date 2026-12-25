@@ -15,8 +15,12 @@ from recourse.train_mortgage import split
 def main():
     held_out = split(sys.argv[1])[1]
     started = time.perf_counter()
+    requests = [
+        {"application_id": f"held-out-{i}", "supplier": "A", "inputs": inputs}
+        for i, (inputs, _) in enumerate(held_out)
+    ]
     with httpx.Client(base_url="http://127.0.0.1:8000", timeout=30) as api, ThreadPoolExecutor(8) as pool:
-        replies = list(pool.map(lambda row: api.post("/v1/decisions", json=row[0]), held_out))
+        replies = list(pool.map(lambda body: api.post("/v1/decisions", json=body), requests))
     seconds = time.perf_counter() - started
     print(f"sent {len(replies)} in {seconds:.1f} s, status {dict(Counter(r.status_code for r in replies))}")
     print("answers", dict(Counter(r.json().get("answer") for r in replies)))

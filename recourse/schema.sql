@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS capsule (
     answer       text NOT NULL
 );
 
+-- Null only for decisions recorded before these columns existed.
+ALTER TABLE capsule ADD COLUMN IF NOT EXISTS application_id text;
+ALTER TABLE capsule ADD COLUMN IF NOT EXISTS supplier text;
+
 -- A PostgreSQL sequence skips numbers after a rollback. This row does not, so a gap means a lost record.
 CREATE TABLE IF NOT EXISTS capsule_counter (
     only_row boolean PRIMARY KEY DEFAULT true CHECK (only_row),

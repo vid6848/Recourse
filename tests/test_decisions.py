@@ -6,14 +6,14 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from psycopg.types.json import Json
 
-from conftest import TEST_URL, application
+from conftest import TEST_URL, application, request
 from recourse.replay import replay
 from recourse.settings import adapter
 
 
 def send(client, count, seed=0):
     rng = random.Random(seed)
-    responses = [client.post("/v1/decisions", json=application(rng)) for _ in range(count)]
+    responses = [client.post("/v1/decisions", json=request(application(rng))) for _ in range(count)]
     assert {r.status_code for r in responses} == {201}
     return [r.json() for r in responses]
 
@@ -42,7 +42,7 @@ def test_decision_can_be_read_back_without_inputs(client):
 def test_numbers_stay_in_order_under_concurrent_requests(client, conn):
     rng = random.Random(4)
     with ThreadPoolExecutor(8) as pool:
-        list(pool.map(lambda a: client.post("/v1/decisions", json=a), [application(rng) for _ in range(80)]))
+        list(pool.map(lambda a: client.post("/v1/decisions", json=request(a)), [application(rng) for _ in range(80)]))
     rows = conn.execute("SELECT seq, decided_at FROM capsule ORDER BY seq").fetchall()
     assert [seq for seq, _ in rows] == list(range(1, 81))
     assert [at for _, at in rows] == sorted(at for _, at in rows)
@@ -51,7 +51,7 @@ def test_numbers_stay_in_order_under_concurrent_requests(client, conn):
 def test_no_decision_when_it_cannot_be_saved_and_no_gap_after(client, conn):
     send(client, 2)
     conn.execute("ALTER TABLE capsule ADD CONSTRAINT broken CHECK (false) NOT VALID")
-    failed = client.post("/v1/decisions", json=application(random.Random(5)))
+    failed = client.post("/v1/decisions", json=request(application(random.Random(5))))
     assert failed.status_code == 503
     assert "answer" not in failed.text and "score" not in failed.text
     conn.execute("ALTER TABLE capsule DROP CONSTRAINT broken")
@@ -70,14 +70,22 @@ def test_no_decision_when_it_cannot_be_saved_and_no_gap_after(client, conn):
 )
 def test_bad_input_is_rejected(client, conn, change):
     body = application(random.Random(6)) | change
-    assert client.post("/v1/decisions", json=body).status_code == 422
+    assert client.post("/v1/decisions", json=request(body)).status_code == 422
     assert conn.execute("SELECT count(*) FROM capsule").fetchone() == (0,)
+
+
+def test_application_and_supplier_are_recorded(client, conn):
+    body = request(application(random.Random(8)), "loan-7", "B")
+    assert client.post("/v1/decisions", json=body).json()["application_id"] == "loan-7"
+    assert conn.execute("SELECT application_id, supplier FROM capsule").fetchone() == ("loan-7", "B")
+    del body["supplier"]
+    assert client.post("/v1/decisions", json=body).status_code == 422
 
 
 def test_missing_field_is_rejected(client):
     body = application(random.Random(7))
     del body["income"]
-    assert client.post("/v1/decisions", json=body).status_code == 422
+    assert client.post("/v1/decisions", json=request(body)).status_code == 422
 
 
 @pytest.mark.parametrize(
