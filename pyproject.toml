@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "A recall system for bad AI decisions"
 requires-python = "==3.12.*"
 dependencies = [
+    "cryptography>=51.0.1",
     "fastapi>=0.168.4",
     "httpx>=0.29.0",
     "numpy>=2.5.5",
