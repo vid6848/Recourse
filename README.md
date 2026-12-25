@@ -106,7 +106,7 @@ correction: { multiply_by: 12 }
 
 **Evidence file.** One file per closed case holds the fault, each decision's number and ring, the approvals, the remedies sent and a proof that each entry is in the signed log. It names the approvers and holds no application IDs or inputs. The verifier is written in Go, shares no code with the system it checks, and recounts the rings itself.
 
-**Earlier checkpoints.** An operator who controls the database and the vault could rewrite the log and sign it again. The verifier catches this only if you give it a checkpoint you saved before the change. Publishing checkpoints where the operator cannot replace them is not built.
+**Earlier checkpoints.** An operator who controls the database and the vault could rewrite the log and sign it again. The verifier catches this only if you give it a checkpoint you saved before the change. Checkpoints are published by hand in [recourse-checkpoints](https://github.com/vid6848/recourse-checkpoints). The operator owns that repository too, so an auditor should keep their own copies.
 
 ## Where AI is used
 
@@ -333,6 +333,17 @@ uv run python -m recourse.evidence checkpoint > earlier.json
 uv run python -m recourse.evidence case 1 --since earlier.json > evidence.json
 go build -C verifier -o ../check .
 ./check -key log.pub -since earlier.json evidence.json
+```
+
+To publish a checkpoint, with the public repository cloned next to this one:
+
+```bash
+uv run python -m recourse.evidence checkpoint > new.json
+size=$(uv run python -c 'import json; print(json.load(open("new.json"))["size"])')
+mv new.json ../recourse-checkpoints/$size.json
+git -C ../recourse-checkpoints add $size.json
+git -C ../recourse-checkpoints commit -m "Add checkpoint at $size entries"
+git -C ../recourse-checkpoints push
 ```
 
 To make one person's records unreadable for good:
