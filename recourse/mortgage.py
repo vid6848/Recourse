@@ -1,6 +1,7 @@
 """Everything Recourse knows about loans: the input fields, feature code and decision rule.
 
-The API and replay use only `Input`, `features`, `answer` and `CODE_SHA256`.
+The rest of Recourse uses only `Input`, `NUMBER_FIELDS`, `features`, `answer`, `harmed` and
+`CODE_SHA256`.
 """
 import hashlib
 from pathlib import Path
@@ -48,6 +49,9 @@ class Input(BaseModel):
         return value
 
 
+NUMBER_FIELDS = set(Input.model_fields) - {"debt_to_income_ratio"}
+
+
 def features(inputs: dict) -> list[float | None]:
     income, loan = inputs["income"], inputs["loan_amount"]
     # Incomes under a dollar would make the ratio overflow.
@@ -69,6 +73,11 @@ def features(inputs: dict) -> list[float | None]:
 
 def answer(score: float, cutoff: float) -> str:
     return "approved" if score >= cutoff else "denied"
+
+
+def harmed(original: str, corrected: str) -> bool:
+    """Whether the original answer was worse for the person than the corrected one."""
+    return original == "denied" and corrected == "approved"
 
 
 CODE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()

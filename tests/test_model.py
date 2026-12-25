@@ -4,7 +4,7 @@ import pytest
 
 from conftest import application
 from recourse import model
-from recourse.mortgage import debt_ratio, features
+from recourse.mortgage import debt_ratio, features, harmed
 from recourse.train_mortgage import train
 
 
@@ -35,3 +35,9 @@ def test_loan_to_income_needs_both_values():
     assert features(base | {"income": 100.0})[-1] == 2
     assert features(base | {"income": None})[-1] is None
     assert features(base | {"income": 0.0})[-1] is None
+
+
+def test_only_a_wrong_denial_is_harm():
+    assert harmed("denied", "approved")
+    assert not harmed("approved", "denied")
+    assert not harmed("denied", "denied")
