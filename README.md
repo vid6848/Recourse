@@ -4,7 +4,7 @@
 
 When a company finds out its AI was wrong, rolling back the model fixes tomorrow's decisions. The people it wrongly rejected yesterday stay rejected. Recourse finds them, works out what the answer should have been, repairs each case with human approval, and leaves proof that anyone can check.
 
-> **Status: early build.** Recording decisions, replaying them exactly and finding who a known fault harmed all work ([results](#results-so-far), [try it](#run-it)). Inputs are not encrypted yet, and diagnosis, repair and proof are still a design. Numbers marked *target* are goals.
+> **Status: early build.** Recording decisions, replaying them, finding who a known fault harmed and sending approved remedies to a simulated bank all work ([results](#results-so-far), [try it](#run-it)). Inputs are not encrypted yet, there is no login, and diagnosis and proof are still a design. Numbers marked *target* are goals.
 
 ## Why this matters
 
@@ -96,7 +96,7 @@ correction: { multiply_by: 12 }
 
 **Replay workers.** Workers claim small batches from PostgreSQL. A claim expires if its worker dies, and another worker takes over. Every decision is first replayed *unchanged*. If that does not reproduce the original score, it is marked "cannot tell".
 
-**Remedies.** Recourse can offer reconsideration, correct a record, refund a fee or send a case to a specialist. Three rules are fixed in code:
+**Remedies.** The design covers four remedies: offer reconsideration, correct a record, refund a fee or send the case to a specialist. The first and last are built. The loan data has no fees to refund. Three rules are fixed in code:
 
 1. Nobody is made worse off automatically. People wrongly approved are reported and left alone.
 2. The person who proposes a batch cannot approve it.
@@ -231,6 +231,22 @@ The loan model learned from half of the Vermont 2023 data. Each fault was hidden
 - "Reruns avoided" compares with replaying everyone in the time window. A cutoff or model fault touches everyone, so there is nothing to skip. Skipping changed no result in any run.
 - The corrections undo the faults almost exactly, which real faults may not allow.
 
+**Crashes.** Two workers repaired a case of 581 people while a script killed them at random with `kill -9`, then started replacements:
+
+| | Bank ignores repeated keys | Bank does not (control) |
+|---|---|---|
+| Rounds | 8 | 2 |
+| Workers killed in the middle of a job | 48 | 12 |
+| Remedies owed | 4,648 | 1,162 |
+| Remedies lost | 0 | 0 |
+| Remedies doubled | **0** | **7** |
+| Sent again after a crash | 31 | 7 |
+
+- **Recourse may send a remedy twice after a crash.** It cannot know whether the bank acted before the worker died. The remedy's key lets the bank ignore the repeat, and a bank that does not check keys would act twice, as the control shows.
+- Claims lasted 1 second in this test, and another worker took over after 1.0 seconds in the median case and 1.6 at the longest. The normal claim is 10 seconds, so recovery takes about that long.
+- Two different fault files can cover the same people, and each case would then send its own remedy. Only an identical fault file is refused.
+- Approvers type their own names until logins exist.
+
 ## Demo
 
 1. Loan decisions flow in, then the income feed quietly breaks.
@@ -266,12 +282,31 @@ To find who a fault affected, write a [fault file](#the-important-parts) and lis
 uv run python -m recourse.recall fault.yaml results.csv
 ```
 
-To repeat the [results](#results-so-far), which use a separate database and take a minute or two for each state:
+To repair a case, start the simulated remedy desk and two workers, each in its own terminal:
+
+```bash
+docker compose exec db createdb -U recourse recourse_desk
+uv run python -c 'import psycopg; from faultlab import desk; psycopg.connect(desk.DESK_URL, autocommit=True).execute(desk.SCHEMA)'
+uv run uvicorn faultlab.desk:app --port 8001
+uv run python -m recourse.worker
+```
+
+Then open the case. Two people other than the proposer approve the list that `show` prints:
+
+```bash
+uv run python -m recourse.case open fault.yaml --by asha
+uv run python -m recourse.case show 1
+uv run python -m recourse.case approve 1 --by ravi --list <list>
+uv run python -m recourse.case approve 1 --by meera --list <list>
+```
+
+To repeat the [results](#results-so-far), which use separate databases and take a minute or two for each command:
 
 ```bash
 curl -L -o data/new-hampshire.csv 'https://ffiec.cfpb.gov/v2/data-browser-api/view/csv?states=NH&years=2024&actions_taken=1,3'
 uv run python -m faultlab.score data/vermont.csv
 uv run python -m faultlab.score data/vermont.csv data/new-hampshire.csv
+uv run python -m faultlab.crash data/vermont.csv
 ```
 
 On 25 December 2026, all 6,985 decisions replayed to exactly the same score on an Apple silicon Mac.
