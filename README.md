@@ -4,7 +4,7 @@
 
 When a company finds out its AI was wrong, rolling back the model fixes tomorrow's decisions. The people it wrongly rejected yesterday stay rejected. Recourse finds them, works out what the answer should have been, repairs each case with human approval, and leaves proof that anyone can check.
 
-> **Status: early build.** Recording decisions, replaying them, finding who a known fault harmed and sending approved remedies to a simulated bank all work ([results](#results-so-far), [try it](#run-it)). Inputs are not encrypted yet, there is no login, and diagnosis and proof are still a design. Numbers marked *target* are goals.
+> **Status: early build.** Recording decisions, replaying them, finding who a known fault harmed, sending approved remedies to a simulated bank and proving it afterwards all work ([results](#results-so-far), [try it](#run-it)). There is no login yet, and diagnosis is still a design. Numbers marked *target* are goals.
 
 ## Why this matters
 
@@ -21,7 +21,7 @@ After a fault like this, a company must answer four questions. Who was affected?
 | **2. Diagnose** | An AI investigator suggests what broke, and experiments confirm or reject each theory |
 | **3. Replay** | Affected decisions are rerun with the fault removed |
 | **4. Repair** | Each harmed person gets a proposed remedy, which two people must approve |
-| **5. Prove** | A signed evidence file is published, and a separate program verifies it |
+| **5. Prove** | A signed evidence file is exported, and a separate program verifies it |
 
 ### The four rings
 
@@ -50,7 +50,7 @@ flowchart LR
     API <--> PG[("PostgreSQL<br/>decisions, jobs,<br/>cases, audit log")]
     API <-->|"wrap keys, sign"| BAO["OpenBao<br/>vault"]
     PG <-->|"claim jobs"| W["Replay workers<br/>2 or more"]
-    W <-->|"unlock for one case"| BAO
+    W <-->|"unlock for open cases"| BAO
     INV["AI investigator"] <-->|"theories and<br/>experiment results"| API
     UI["Console<br/>React"] <--> API
     API -->|"approved remedy"| APP
@@ -102,7 +102,11 @@ correction: { multiply_by: 12 }
 2. The person who proposes a batch cannot approve it.
 3. Each remedy has a unique key, so a crash cannot pay someone twice.
 
-**Audit log.** Fingerprints of decisions and case events go into a Merkle tree, a structure in which editing an old entry changes the signed total. Checkpoints are also copied to a public Git repository, so the operator cannot quietly rewrite both. The verifier is written in a second language and shares no code with the system it checks.
+**Audit log.** Each decision's fingerprint and each case event go into a Merkle tree, a structure in which editing an old entry changes the root hash. The entry is saved in the same transaction as the change it describes. The vault signs a checkpoint: the log's size and root hash.
+
+**Evidence file.** One file per closed case holds the fault, each decision's number and ring, the approvals, the remedies sent and a proof that each entry is in the signed log. It names the approvers and holds no application IDs or inputs. The verifier is written in Go, shares no code with the system it checks, and recounts the rings itself.
+
+**Earlier checkpoints.** An operator who controls the database and the vault could rewrite the log and sign it again. The verifier catches this only if you give it a checkpoint you saved before the change. Publishing checkpoints where the operator cannot replace them is not built.
 
 ## Where AI is used
 
@@ -119,10 +123,12 @@ The investigator gets four read-only tools: list recent changes, compare two ver
 
 ## Security
 
-- **A key for each person.** Inputs are encrypted with that person's key, and the vault protects those keys. Destroying a key makes the record unreadable.
-- **Access for one case.** A worker can unlock only the decisions in its approved case, for a short time.
-- **Keyed fingerprints.** A plain hash of an income could be guessed, so fingerprints use a secret key.
-- **Four roles.** Engineer, case manager, approver and auditor have different permissions.
+- **A key for each person.** Inputs are encrypted with that person's key, and the vault protects those keys. Destroying a key makes the record unreadable, and a recall then reports "cannot tell". An old database backup would bring the key back, so backups need their own deletion date.
+- **Access to open cases only.** Opening a case copies its people's keys, locked with a new key for that case. Workers can use case keys but not the main one. The case key is deleted when replay ends. A worker can read any case that is still replaying, not only its own.
+- **Fingerprints of encrypted records.** A plain hash of an income could be guessed. The encryption is random, so a hash of the encrypted record cannot be, and it can still be checked after the key is destroyed.
+- **Four roles** *(not built)*. Engineer, case manager, approver and auditor will have different permissions.
+
+This setup is for one computer. The vault's unlock key sits in `.env`, and the connection to the vault is not encrypted.
 
 The log proves that records were not changed after they were saved. It cannot prove that the original input was true or that the clean model was fair.
 
@@ -239,13 +245,31 @@ The loan model learned from half of the Vermont 2023 data. Each fault was hidden
 | Workers killed in the middle of a job | 48 | 12 |
 | Remedies owed | 4,648 | 1,162 |
 | Remedies lost | 0 | 0 |
-| Remedies doubled | **0** | **7** |
-| Sent again after a crash | 31 | 7 |
+| Remedies doubled | **0** | **8** |
+| Sent again after a crash | 31 | 8 |
 
 - **Recourse may send a remedy twice after a crash.** It cannot know whether the bank acted before the worker died. The remedy's key lets the bank ignore the repeat, and a bank that does not check keys would act twice, as the control shows.
-- Claims lasted 1 second in this test, and another worker took over after 1.0 seconds in the median case and 1.6 at the longest. The normal claim is 10 seconds, so recovery takes about that long.
+- Claims lasted 1 second in this test, and another worker took over after 1.1 seconds in the median case and 1.4 at the longest. The normal claim is 10 seconds, so recovery takes about that long.
 - Two different fault files can cover the same people, and each case would then send its own remedy. Only an identical fault file is refused.
 - Approvers type their own names until logins exist.
+
+**Cheating.** The verifier accepts a real evidence file and rejected every altered one in the test set:
+
+| What was changed | Rejected |
+|---|---|
+| One value, hash or entry in a real file: edited, removed, repeated or moved | 449 of 449 |
+| One column of a decision in the database, before export | 9 of 9 |
+| A case that broke a rule, in a log signed with the real key | 23 of 23 |
+| A record and its log entry, with the log signed again | Only when given an earlier checkpoint |
+
+The third row covers cases such as a proposer approving their own case, a remedy sent before the second approval, and a person left out of the count.
+
+**Cost of encryption and logging.** On the same Mac, one decision at a time and then 8 at once:
+
+| | Before | With encryption and the log |
+|---|---|---|
+| Median time for a decision | 1.7 ms | 2.9 ms |
+| Decisions a second | about 1,450 | about 730 |
 
 ## Demo
 
@@ -258,9 +282,10 @@ The loan model learned from half of the Vermont 2023 data. Each fault was hidden
 
 ## Run it
 
-You need Docker and [uv](https://docs.astral.sh/uv/).
+You need Docker, [uv](https://docs.astral.sh/uv/) and [Go](https://go.dev/dl/) 1.27 or later. The first line makes the vault's passwords. Keep `.env`: without it, the records cannot be read again.
 
 ```bash
+test -e .env || (umask 077; for name in UNSEAL_KEY OPERATOR_TOKEN WORKER_TOKEN; do echo "RECOURSE_$name=$(openssl rand -hex 32)"; done > .env)
 docker compose up -d --wait
 mkdir -p data
 curl -L -o data/vermont.csv 'https://ffiec.cfpb.gov/v2/data-browser-api/view/csv?states=VT&years=2023&actions_taken=1,3'
@@ -300,6 +325,22 @@ uv run python -m recourse.case approve 1 --by ravi --list <list>
 uv run python -m recourse.case approve 1 --by meera --list <list>
 ```
 
+When the last remedy is sent, the case closes and its evidence can be checked. An auditor would save the first two files before the case opens:
+
+```bash
+uv run python -m recourse.evidence key > log.pub
+uv run python -m recourse.evidence checkpoint > earlier.json
+uv run python -m recourse.evidence case 1 --since earlier.json > evidence.json
+go build -C verifier -o ../check .
+./check -key log.pub -since earlier.json evidence.json
+```
+
+To make one person's records unreadable for good:
+
+```bash
+uv run python -m recourse.keys destroy <application id>
+```
+
 To repeat the [results](#results-so-far), which use separate databases and take a minute or two for each command:
 
 ```bash
@@ -317,6 +358,7 @@ On 25 December 2026, all 6,985 decisions replayed to exactly the same score on a
 recourse/
 ├── recourse/            Python: API, workers, replay, investigator, log
 ├── verifier/            Go: checks evidence files
+├── vault/               Vault settings
 ├── console/             React: cases, rings, approvals
 ├── faultlab/            Hidden faults, clean twin and scoring
 ├── experiments/         Early feasibility check
