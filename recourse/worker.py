@@ -10,8 +10,8 @@ from dataclasses import astuple
 import httpx
 import psycopg
 
-from recourse import jobs, keys
-from recourse.case import APPROVALS_NEEDED, approvals
+from recourse import jobs, keys, log as audit
+from recourse.case import APPROVALS_NEEDED, approvals, close_finished
 from recourse.fault import parse
 from recourse.recall import recall
 from recourse.remedy import remedy
@@ -40,6 +40,13 @@ def replay(conn, vault: Vault, job: dict):
             " ON CONFLICT (key) DO NOTHING",
             remedies,
         )
+        owed = conn.execute(
+            "SELECT seq, action FROM remedy WHERE case_id = %s AND seq BETWEEN %s AND %s ORDER BY seq",
+            (job["case_id"], job["first_seq"], job["last_seq"]),
+        ).fetchall()
+        audit.append_event(
+            conn, job["case_id"], "replayed", results=[[r.seq, r.ring] for r in results], owed=[list(each) for each in owed]
+        )
 
 
 def send(conn, business: httpx.Client, job: dict):
@@ -47,15 +54,18 @@ def send(conn, business: httpx.Client, job: dict):
         log.error("case %s is not approved as it stands, so nothing is sent", job["case_id"])
         return
     unsent = conn.execute(
-        "SELECT key, application_id, action FROM remedy"
+        "SELECT key, application_id, action, seq FROM remedy"
         " WHERE case_id = %s AND seq BETWEEN %s AND %s AND sent_at IS NULL ORDER BY seq",
         (job["case_id"], job["first_seq"], job["last_seq"]),
     ).fetchall()
-    for key, application_id, action in unsent:
+    for key, application_id, action, seq in unsent:
         body = {"key": key, "application_id": application_id, "action": action}
         business.post("/remedies", json=body).raise_for_status()
         # A crash here means the remedy is sent again. The business must ignore a key it has seen.
-        conn.execute("UPDATE remedy SET sent_at = now() WHERE key = %s", (key,))
+        with conn.transaction():
+            sent = conn.execute("UPDATE remedy SET sent_at = now() WHERE key = %s AND sent_at IS NULL", (key,))
+            if sent.rowcount == 1:
+                audit.append_event(conn, job["case_id"], "sent", seq=seq, action=action)
     jobs.finish(conn, job)
 
 
@@ -64,6 +74,7 @@ def work(conn, vault: Vault, business: httpx.Client, name: str) -> bool:
     job = jobs.claim(conn, name)
     try:
         if job is None:
+            close_finished(conn)
             keys.end_access(conn, vault)
         elif job["kind"] == "replay":
             replay(conn, vault, job)

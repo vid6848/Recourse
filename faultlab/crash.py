@@ -40,7 +40,8 @@ def start_worker(remedy_url: str) -> subprocess.Popen:
 
 def round_of_kills(conn, vault, remedy_url: str, fault: str, rng: random.Random) -> tuple[Counter, list[float]]:
     """Run one whole case with two workers. Returns kills that interrupted a job, and recovery times."""
-    conn.execute("TRUNCATE recall_case RESTART IDENTITY CASCADE")
+    conn.execute("TRUNCATE recall_case, log RESTART IDENTITY CASCADE")  # case numbers start again, so the log must too
+    conn.execute("UPDATE log_head SET last = 0")
     case_id = open_case(conn, vault, fault, "asha")
     workers = [start_worker(remedy_url) for _ in range(2)]
     tried, interrupted, waiting, recovery = Counter(), Counter(), {}, []

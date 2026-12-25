@@ -12,7 +12,7 @@ from pathlib import Path
 import psycopg
 from psycopg.errors import UniqueViolation
 
-from recourse import jobs, keys, model
+from recourse import jobs, keys, log, model
 from recourse.fault import WrongModel, parse
 from recourse.recall import EXPOSED, scope
 from recourse.settings import DATABASE_URL, secret
@@ -49,6 +49,9 @@ def open_case(conn, vault: Vault, fault_text: str, proposed_by: str) -> int:
             ).fetchone()[0]
             keys.share(conn, vault, case_id, list({person for _, person in exposed}))
             jobs.add(conn, case_id, "replay", [seq for seq, _ in exposed])
+            log.append_event(
+                conn, case_id, "opened", by=person(proposed_by), fault=fault.model_dump_json(by_alias=True), exposed=len(exposed)
+            )
     except UniqueViolation:
         raise Refused("a case is already open for this exact fault") from None
     return case_id
@@ -74,16 +77,18 @@ def approve(conn, case_id: int, name: str, seen_sha256: str) -> int:
     """Record one approval and return how many there are. The last one needed starts the sending."""
     name = person(name)
     with conn.transaction():
-        row = conn.execute("SELECT proposed_by FROM recall_case WHERE id = %s FOR UPDATE", (case_id,)).fetchone()
+        row = conn.execute("SELECT proposed_by, closed_at FROM recall_case WHERE id = %s FOR UPDATE", (case_id,)).fetchone()
         if row is None:
             raise Refused("no such case")
         if name == row[0]:
             raise Refused("the person who proposed a case cannot approve it")
         if open_jobs(conn, case_id, "replay"):
             raise Refused("replay has not finished")
-        seqs = [r[0] for r in conn.execute("SELECT seq FROM remedy WHERE case_id = %s ORDER BY seq", (case_id,))]
-        if not seqs:
+        owed = conn.execute("SELECT seq, action FROM remedy WHERE case_id = %s ORDER BY seq", (case_id,)).fetchall()
+        if not owed:
             raise Refused("there is nothing to approve")
+        if row[1]:
+            raise Refused("the case is closed")
         if seen_sha256 != list_sha256(conn, case_id):
             raise Refused("the list is not the one you were shown")
         saved = conn.execute(
@@ -99,8 +104,25 @@ def approve(conn, case_id: int, name: str, seen_sha256: str) -> int:
             raise Refused("this person has already approved")
         count = approvals(conn, case_id)
         if count == APPROVALS_NEEDED:
-            jobs.add(conn, case_id, "send", seqs)
+            jobs.add(conn, case_id, "send", [seq for seq, _ in owed])
+        log.append_event(conn, case_id, "approved", by=name, covers=log.covers(owed))
     return count
+
+
+def close_finished(conn):
+    """Close every case that has finished replaying and has sent all it owes."""
+    finished = conn.execute(
+        "SELECT id FROM recall_case WHERE closed_at IS NULL"
+        " AND NOT EXISTS (SELECT 1 FROM job WHERE case_id = recall_case.id AND kind = 'replay' AND done_at IS NULL)"
+        " AND NOT EXISTS (SELECT 1 FROM remedy WHERE case_id = recall_case.id AND sent_at IS NULL)"
+    ).fetchall()
+    for (case_id,) in finished:
+        with conn.transaction():
+            closed = conn.execute(
+                "UPDATE recall_case SET closed_at = now() WHERE id = %s AND closed_at IS NULL", (case_id,)
+            )
+            if closed.rowcount == 1:  # another worker may have been first
+                log.append_event(conn, case_id, "closed")
 
 
 def open_jobs(conn, case_id: int, kind: str) -> int:
