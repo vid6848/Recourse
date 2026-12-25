@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from yaml import YAMLError
 
@@ -41,3 +43,8 @@ def test_refuses_anything_else(old, new):
     assert old in GOOD
     with pytest.raises((ValueError, YAMLError)):
         parse(GOOD.replace(old, new))
+
+
+def test_readme_example_is_valid():
+    readme = (Path(__file__).parent.parent / "README.md").read_text()
+    assert parse(readme.split("```yaml\n")[1].split("```")[0]).field == "income"

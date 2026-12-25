@@ -90,7 +90,7 @@ sequenceDiagram
 kind: unit_error
 field: income
 where: { supplier: B }
-window: { from: 2026-03-03, to: 2026-03-20 }
+window: { from: 2026-03-03T00:00:00Z, to: 2026-03-20T00:00:00Z }  # excludes the end
 correction: { multiply_by: 12 }
 ```
 
