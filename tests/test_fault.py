@@ -1,0 +1,43 @@
+import pytest
+from yaml import YAMLError
+
+from recourse.fault import parse
+
+GOOD = """
+kind: unit_error
+field: income
+where: { supplier: B }
+window: { from: 2026-03-03T00:00:00Z, to: 2026-03-20T00:00:00Z }
+correction: { multiply_by: 12 }
+"""
+
+
+def test_reads_each_kind():
+    assert parse(GOOD).correction.multiply_by == 12
+    window = "window: { from: 2026-03-03T00:00:00Z, to: 2026-03-20T00:00:00Z }\n"
+    assert parse(window + "kind: wrong_cutoff\ncorrection: { set_cutoff: 0.5 }").where is None
+    model = "a" * 64
+    assert parse(window + f"kind: wrong_model\ncorrection: {{ use_model: {model} }}").correction.use_model == model
+
+
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ("kind: unit_error", "kind: something_else"),
+        ("field: income", "field: interest_rate"),
+        ("field: income", "field: debt_to_income_ratio"),
+        ("field: income", "field: income\nnote: extra"),
+        ("supplier: B", "supplier: B, state: VT"),
+        (", to: 2026-03-20T00:00:00Z", ""),
+        ("2026-03-20T00:00:00Z", "2026-03-20T00:00:00"),
+        ("2026-03-20T00:00:00Z", "2026-03-01T00:00:00Z"),
+        ("multiply_by: 12", "multiply_by: 0"),
+        ("multiply_by: 12", "multiply_by: .inf"),
+        ("multiply_by: 12", "set_cutoff: 0.5"),
+        ("multiply_by: 12", "multiply_by: !!python/object/apply:os.getcwd []"),
+    ],
+)
+def test_refuses_anything_else(old, new):
+    assert old in GOOD
+    with pytest.raises((ValueError, YAMLError)):
+        parse(GOOD.replace(old, new))
