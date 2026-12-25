@@ -1,0 +1,93 @@
+"""Make decisions and record them.
+
+Run: RECOURSE_MODEL=<fingerprint> uv run uvicorn --factory recourse.api:from_env
+"""
+import logging
+import os
+from contextlib import asynccontextmanager
+from uuid import UUID
+
+import psycopg
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
+from psycopg.rows import dict_row
+from psycopg.types.json import Json
+from psycopg_pool import ConnectionPool
+
+from recourse import model, schema
+from recourse.settings import DATABASE_URL, adapter
+
+log = logging.getLogger(__name__)
+
+SHOWN = "id, seq, decided_at, model_sha256, code_sha256, cutoff, score, answer"
+
+# The counter row stays locked until commit, so numbers and times are in the same order.
+RECORD = f"""
+WITH next AS (UPDATE capsule_counter SET last = last + 1 RETURNING last)
+INSERT INTO capsule
+    (seq, decided_at, inputs, features, model_sha256, code_sha256, cutoff, score, answer)
+SELECT last, clock_timestamp(), %s, %s, %s, %s, %s, %s, %s FROM next
+RETURNING {SHOWN}
+"""
+
+
+def create_app(database_url: str, model_sha256: str, cutoff: float) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app):
+        with ConnectionPool(
+            database_url,
+            min_size=1,
+            max_size=8,
+            timeout=3,
+            check=ConnectionPool.check_connection,
+            kwargs={"row_factory": dict_row},
+        ) as pool:
+            with psycopg.connect(database_url) as conn:
+                schema.create(conn)
+                app.state.booster = model.load(conn, model_sha256)
+            app.state.pool = pool
+            yield
+
+    app = FastAPI(title="Recourse", lifespan=lifespan)
+
+    @app.exception_handler(psycopg.Error)
+    def database_failed(request, error):
+        log.error("database error", exc_info=error)
+        # A decision that was not recorded could never be recalled, so none is returned.
+        return JSONResponse({"detail": "database unavailable, no decision returned"}, 503)
+
+    @app.post("/v1/decisions", status_code=201)
+    def decide(application: adapter.Input):
+        inputs = application.model_dump()
+        features = adapter.features(inputs)
+        score = model.score(app.state.booster, features)
+        with app.state.pool.connection() as conn:
+            row = conn.execute(
+                RECORD,
+                (
+                    Json(inputs),
+                    Json(features),
+                    model_sha256,
+                    adapter.CODE_SHA256,
+                    cutoff,
+                    score,
+                    adapter.answer(score, cutoff),
+                ),
+            ).fetchone()
+        return row
+
+    @app.get("/v1/decisions/{decision_id}")
+    def read(decision_id: UUID):
+        with app.state.pool.connection() as conn:
+            row = conn.execute(f"SELECT {SHOWN} FROM capsule WHERE id = %s", (decision_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "no such decision")
+        return row
+
+    return app
+
+
+def from_env() -> FastAPI:
+    return create_app(
+        DATABASE_URL, os.environ["RECOURSE_MODEL"], float(os.environ.get("RECOURSE_CUTOFF", "0.5"))
+    )
