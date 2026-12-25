@@ -12,7 +12,8 @@ def add(conn, case_id: int, kind: str, seqs: list[int]):
     """Split sorted sequence numbers into jobs."""
     batches = [seqs[i : i + BATCH] for i in range(0, len(seqs), BATCH)]
     conn.cursor().executemany(
-        "INSERT INTO job (case_id, kind, first_seq, last_seq) VALUES (%s, %s, %s, %s)",
+        "INSERT INTO job (case_id, kind, first_seq, last_seq) VALUES (%s, %s, %s, %s)"
+        " ON CONFLICT DO NOTHING",
         [(case_id, kind, batch[0], batch[-1]) for batch in batches],
     )
 

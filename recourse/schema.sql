@@ -72,3 +72,15 @@ CREATE TABLE IF NOT EXISTS remedy (
     sent_at        timestamptz
 );
 CREATE INDEX IF NOT EXISTS remedy_by_case ON remedy (case_id, seq);
+
+-- The database itself refuses the proposer, an unknown case and a second vote from one person.
+CREATE TABLE IF NOT EXISTS approval (
+    case_id     bigint NOT NULL,
+    proposed_by text NOT NULL,
+    person      text NOT NULL CHECK (person = lower(btrim(person)) AND person <> ''),
+    list_sha256 text NOT NULL,  -- the exact remedies this person saw
+    approved_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (case_id, person),
+    FOREIGN KEY (case_id, proposed_by) REFERENCES recall_case (id, proposed_by),
+    CHECK (person <> proposed_by)
+);

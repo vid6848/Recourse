@@ -1,11 +1,23 @@
-"""Open a recall case."""
-from datetime import datetime, timezone
+"""Open a recall case, show it and approve its remedies.
 
+Run: uv run python -m recourse.case open fault.yaml --by asha
+     uv run python -m recourse.case show 1
+     uv run python -m recourse.case approve 1 --by ravi --list <the list fingerprint from show>
+"""
+import argparse
+import hashlib
+from datetime import datetime, timezone
+from pathlib import Path
+
+import psycopg
 from psycopg.errors import UniqueViolation
 
 from recourse import jobs, model
 from recourse.fault import WrongModel, parse
 from recourse.recall import EXPOSED, scope
+from recourse.settings import DATABASE_URL
+
+APPROVALS_NEEDED = 2
 
 
 class Refused(Exception):
@@ -37,3 +49,111 @@ def open_case(conn, fault_text: str, proposed_by: str) -> int:
     except UniqueViolation:
         raise Refused("a case is already open for this exact fault") from None
     return case_id
+
+
+def list_sha256(conn, case_id: int) -> str:
+    """Fingerprint of every remedy in a case, so an approval covers exactly what was shown."""
+    rows = conn.execute(
+        "SELECT key, seq, application_id, action FROM remedy WHERE case_id = %s ORDER BY key COLLATE \"C\"", (case_id,)
+    ).fetchall()
+    return hashlib.sha256(repr(rows).encode()).hexdigest()
+
+
+def approvals(conn, case_id: int) -> int:
+    """How many people approved the list as it is now."""
+    return conn.execute(
+        "SELECT count(*) FROM approval WHERE case_id = %s AND list_sha256 = %s",
+        (case_id, list_sha256(conn, case_id)),
+    ).fetchone()[0]
+
+
+def approve(conn, case_id: int, name: str, seen_sha256: str) -> int:
+    """Record one approval and return how many there are. The last one needed starts the sending."""
+    name = person(name)
+    with conn.transaction():
+        row = conn.execute("SELECT proposed_by FROM recall_case WHERE id = %s FOR UPDATE", (case_id,)).fetchone()
+        if row is None:
+            raise Refused("no such case")
+        if name == row[0]:
+            raise Refused("the person who proposed a case cannot approve it")
+        if open_jobs(conn, case_id, "replay"):
+            raise Refused("replay has not finished")
+        seqs = [r[0] for r in conn.execute("SELECT seq FROM remedy WHERE case_id = %s ORDER BY seq", (case_id,))]
+        if not seqs:
+            raise Refused("there is nothing to approve")
+        if seen_sha256 != list_sha256(conn, case_id):
+            raise Refused("the list is not the one you were shown")
+        saved = conn.execute(
+            """
+            INSERT INTO approval (case_id, proposed_by, person, list_sha256) VALUES (%s, %s, %s, %s)
+            ON CONFLICT (case_id, person) DO UPDATE
+            SET list_sha256 = excluded.list_sha256, approved_at = now()
+            WHERE approval.list_sha256 <> excluded.list_sha256
+            """,
+            (case_id, row[0], name, seen_sha256),
+        )
+        if saved.rowcount == 0:
+            raise Refused("this person has already approved")
+        count = approvals(conn, case_id)
+        if count == APPROVALS_NEEDED:
+            jobs.add(conn, case_id, "send", seqs)
+    return count
+
+
+def open_jobs(conn, case_id: int, kind: str) -> int:
+    return conn.execute(
+        "SELECT count(*) FROM job WHERE case_id = %s AND kind = %s AND done_at IS NULL", (case_id, kind)
+    ).fetchone()[0]
+
+
+def show(conn, case_id: int) -> str:
+    row = conn.execute("SELECT proposed_by, fault FROM recall_case WHERE id = %s", (case_id,)).fetchone()
+    if row is None:
+        raise Refused("no such case")
+    lines = [f"case {case_id}, proposed by {row[0]}", row[1]]
+    lines.append(f"batches still to replay: {open_jobs(conn, case_id, 'replay')}")
+    lines += [
+        f"{count} {ring}: {original} -> {corrected or reason or 'not rerun'}"
+        for ring, original, corrected, reason, count in conn.execute(
+            "SELECT ring, original, corrected, reason, count(*) FROM case_result WHERE case_id = %s"
+            " GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4",
+            (case_id,),
+        )
+    ]
+    lines += [
+        f"remedy {action}: {sent} of {count} sent"
+        for action, count, sent in conn.execute(
+            "SELECT action, count(*), count(sent_at) FROM remedy WHERE case_id = %s GROUP BY 1 ORDER BY 1", (case_id,)
+        )
+    ]
+    lines.append(f"approvals: {approvals(conn, case_id)} of {APPROVALS_NEEDED}")
+    lines.append(f"list: {list_sha256(conn, case_id)}")
+    return "\n".join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="recourse.case")
+    commands = parser.add_subparsers(dest="command", required=True)
+    opening = commands.add_parser("open")
+    opening.add_argument("fault", type=Path)
+    opening.add_argument("--by", required=True)
+    commands.add_parser("show").add_argument("case", type=int)
+    approving = commands.add_parser("approve")
+    approving.add_argument("case", type=int)
+    approving.add_argument("--by", required=True)
+    approving.add_argument("--list", required=True)
+    args = parser.parse_args()
+    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+        try:
+            if args.command == "open":
+                print(open_case(conn, args.fault.read_text(), args.by))
+            elif args.command == "show":
+                print(show(conn, args.case))
+            else:
+                print(f"{approve(conn, args.case, args.by, args.list)} of {APPROVALS_NEEDED} approvals")
+        except Refused as reason:
+            raise SystemExit(f"refused: {reason}") from None
+
+
+if __name__ == "__main__":
+    main()
