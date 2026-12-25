@@ -34,13 +34,25 @@ EXPOSED = """
 SELECT * FROM capsule
 WHERE decided_at >= %(start)s AND decided_at < %(end)s
   AND (%(supplier)s::text IS NULL OR supplier = %(supplier)s OR supplier IS NULL)
+  AND seq BETWEEN %(first)s AND %(last)s
 ORDER BY seq
 """
 
 
-def recall(conn, fault: Fault, adapter, skip: bool = True) -> list[Result]:
+def scope(fault: Fault, first: int = 0, last: int = 2**62) -> dict:
+    """Parameters for EXPOSED, limited to sequence numbers from first to last."""
+    return {
+        "start": fault.window.start,
+        "end": fault.window.end,
+        "supplier": fault.where.supplier if fault.where else None,
+        "first": first,
+        "last": last,
+    }
+
+
+def recall(conn, fault: Fault, adapter, skip: bool = True, **limits) -> list[Result]:
     """Place each exposed decision in a ring. skip=False reruns untouched decisions too."""
-    supplier = fault.where.supplier if fault.where else None
+    where = scope(fault, **limits)
     boosters = {}
 
     def booster(sha256):
@@ -52,7 +64,7 @@ def recall(conn, fault: Fault, adapter, skip: bool = True) -> list[Result]:
         def result(ring, **more):
             return Result(capsule["seq"], capsule["application_id"], ring, capsule["answer"], **more)
 
-        if supplier and capsule["supplier"] is None:
+        if where["supplier"] and capsule["supplier"] is None:
             return result("cannot tell", reason="supplier not recorded")
         if capsule["code_sha256"] != adapter.CODE_SHA256:
             return result("cannot tell", reason="feature code changed")
@@ -78,7 +90,6 @@ def recall(conn, fault: Fault, adapter, skip: bool = True) -> list[Result]:
         ring = "harmed" if adapter.harmed(capsule["answer"], corrected) else "changed"
         return result(ring, corrected=corrected)
 
-    where = {"start": fault.window.start, "end": fault.window.end, "supplier": supplier}
     with conn.transaction(), conn.cursor(name="recall", row_factory=dict_row) as capsules:
         return [place(capsule) for capsule in capsules.execute(EXPOSED, where)]
 
