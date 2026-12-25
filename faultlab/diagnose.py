@@ -124,7 +124,6 @@ class History:
     noticed: int | None  # decisions from the start of the fault to the first alarm
     noticed_at: object
     start: object
-    end: object
     truth: set = field(default_factory=set)  # applications really harmed
 
 
@@ -135,14 +134,13 @@ def live_through(conn, vault, scenario: Scenario, requests: list, clean: dict, s
     decide(current, CUTOFF, requests[:first])
     start = now(conn)
     live = decide(scenario.model, scenario.cutoff, [scenario.broken(r) for r in requests[first:last]])
-    end = now(conn)
-    decide(current, CUTOFF, requests[last:])
+    # The records stop here, with the change still in place: people investigate before they put the old setting back.
     rows = read(conn, vault, before + 1)
     noticed = next((n for n in range(HEALTHY + CHECK_EVERY, len(rows) + 1, CHECK_EVERY) if alarms(conn, rows[:n], adapter)), None)
     truth = {i for i, answer in live.items() if causes(scenario) and adapter.harmed(answer, clean[i.split("/")[1]])}
     return History(
         scenario, rows, releases(conn, rows, adapter), alarms(conn, rows, adapter),
-        noticed and noticed - first, noticed and rows[noticed - 1]["decided_at"], start, end, truth,
+        noticed and noticed - first, noticed and rows[noticed - 1]["decided_at"], start, truth,
     )
 
 
