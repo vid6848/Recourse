@@ -15,7 +15,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict, Field
 
-from recourse import keys, model, schema
+from recourse import keys, log as audit, model, schema
 from recourse.settings import DATABASE_URL, adapter, secret
 from recourse.vault import Vault
 
@@ -81,12 +81,13 @@ def create_app(database_url: str, model_sha256: str, cutoff: float) -> FastAPI:
         with app.state.pool.connection() as conn:
             # Before RECORD, whose lock would otherwise make every decision wait for the vault.
             key = keys.person_key(conn, app.state.vault, application.application_id)
+            sealed = keys.seal(key, [inputs, features])
             row = conn.execute(
                 RECORD,
                 (
                     application.application_id,
                     application.supplier,
-                    keys.seal(key, [inputs, features]),
+                    sealed,
                     model_sha256,
                     adapter.CODE_SHA256,
                     cutoff,
@@ -94,6 +95,7 @@ def create_app(database_url: str, model_sha256: str, cutoff: float) -> FastAPI:
                     adapter.answer(score, cutoff),
                 ),
             ).fetchone()
+            audit.append(conn, audit.decision_entry(row | {"sealed": sealed}))
         return row
 
     @app.get("/v1/decisions/{decision_id}")
