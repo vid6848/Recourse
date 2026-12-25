@@ -36,6 +36,8 @@ class Server:
         self.process = subprocess.Popen(
             ["vllm", "serve", MODEL, "--revision", REVISION, "--served-model-name", "investigator"]
             + ["--host", "0.0.0.0", "--port", "8000", "--max-model-len", "24576", "--max-num-seqs", "32", "--gpu-memory-utilization", "0.92"]
+            # Without this, a reply can fill up with blank space and never finish.
+            + ["--structured-outputs-config", '{"backend": "xgrammar", "disable_any_whitespace": true}']
             + ["--reasoning-parser", "qwen3", "--limit-mm-per-prompt", '{"image": 0, "video": 0}']
         )
 
