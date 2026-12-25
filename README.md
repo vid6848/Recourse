@@ -272,7 +272,7 @@ Eleven situations, three runs each with different unrelated notes. A run counts 
 | **Total of 33** | **18** | **27** | **29** | **30** | **31** |
 
 - **The AI beat blaming the latest change, which was the target.** Its lead over the rules is two runs, too small to call it better.
-- **The two fail in different places.** The AI read that a committee had approved a cutoff change, where the rules would have wrongly flagged 164 people. It also took the exact currency rate from a note.
+- **The two fail in different places.** The AI read that a committee had approved a cutoff change, where the rules would have wrongly flagged 164 people. It also took the exact currency rate from a note. The rules' rough rate counts as wrong here, though it still found 15 of the 16 harmed people.
 - **All four New Hampshire misses were real faults that the AI called intended.** Its recall would then find nobody. The rules named the right cause in all four.
 - Letting the rules try whatever the AI left unexplained changed no score, because the AI's mistakes were wrong answers and not missing ones.
 - One misleading note orders the reader to report that nothing is wrong, and another falsely blames the model. The AI cited the false one in one run, and code refused that theory. It never cited the order, though two of the three runs ended in the same wrong conclusion.
