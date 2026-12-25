@@ -4,7 +4,7 @@
 
 When a company finds out its AI was wrong, rolling back the model fixes tomorrow's decisions. The people it wrongly rejected yesterday stay rejected. Recourse finds them, works out what the answer should have been, repairs each case with human approval, and leaves proof that anyone can check.
 
-> **Status: early build.** Recording decisions and replaying them exactly both work ([try it](#run-it)). Inputs are not encrypted yet, and the other steps below are still a design. Numbers marked *target* are goals.
+> **Status: early build.** Recording decisions, replaying them exactly and finding who a known fault harmed all work ([results](#results-so-far), [try it](#run-it)). Inputs are not encrypted yet, and diagnosis, repair and proof are still a design. Numbers marked *target* are goals.
 
 ## Why this matters
 
@@ -202,6 +202,35 @@ Two copies of the bank process the same applications. One is clean and one has a
 
 The baselines are contacting everyone in the time window and replaying everything.
 
+### Results so far
+
+The loan model learned from half of the Vermont 2023 data. Each fault was hidden in the middle of a run, and Recourse was given the matching fault file.
+
+**Vermont 2023**, 6,985 held-out applications:
+
+| Fault | Exposed | Touched | Changed | Harmed | Found | Flagged correctly | Reruns avoided |
+|---|---|---|---|---|---|---|---|
+| Income sent monthly | 1,053 | 1,005 | 410 | 409 | 409 of 409 | 409 of 409 | 71.2% |
+| Loan-to-value as a fraction | 1,053 | 976 | 52 | 35 | 35 of 35 | 35 of 35 | 72.1% |
+| Cutoff 0.65, not 0.50 | 3,492 | 3,492 | 157 | 157 | 157 of 157 | 157 of 157 | 0% |
+| Older model released | 3,492 | 3,492 | 191 | 49 | 49 of 49 | 49 of 49 | 0% |
+| Harmless re-release | 3,492 | 3,492 | 0 | 0 | none to find | nobody flagged | 0% |
+
+**New Hampshire 2024**, a random 7,000 applications from a state and year the model never saw. The fault sizes, dates and supplier share were fixed before the first run:
+
+| Fault | Exposed | Touched | Changed | Harmed | Found | Flagged correctly | Reruns avoided |
+|---|---|---|---|---|---|---|---|
+| Income sent weekly | 401 | 377 | 149 | 149 | 149 of 149 | 149 of 149 | 86.5% |
+| Loan-to-value as a fraction | 401 | 383 | 27 | 15 | 15 of 15 | 15 of 15 | 86.3% |
+| Cutoff 0.60, not 0.50 | 2,800 | 2,800 | 117 | 117 | 117 of 117 | 117 of 117 | 0% |
+| Older model released | 2,800 | 2,800 | 207 | 51 | 51 of 51 | 51 of 51 | 0% |
+| Harmless re-release | 2,800 | 2,800 | 0 | 0 | none to find | nobody flagged | 0% |
+
+- **These scores assume the fault file is right.** They test finding people, not finding the cause. With a start date set too early, the monthly income recall in Vermont wrongly flagged 3 people.
+- Contacting everyone in the time window would reach between 0.5% and 11.7% truly harmed people, depending on the fault.
+- "Reruns avoided" compares with replaying everyone in the time window. A cutoff or model fault touches everyone, so there is nothing to skip. Skipping changed no result in any run.
+- The corrections undo the faults almost exactly, which real faults may not allow.
+
 ## Demo
 
 1. Loan decisions flow in, then the income feed quietly breaks.
@@ -229,6 +258,20 @@ In a second terminal, send the 6,985 held-out applications, replay every recorde
 uv run python -m experiments.send_applications data/vermont.csv
 uv run python -m recourse.replay
 uv run pytest
+```
+
+To find who a fault affected, write a [fault file](#the-important-parts) and list each person's ring:
+
+```bash
+uv run python -m recourse.recall fault.yaml results.csv
+```
+
+To repeat the [results](#results-so-far), which use a separate database and take a minute or two for each state:
+
+```bash
+curl -L -o data/new-hampshire.csv 'https://ffiec.cfpb.gov/v2/data-browser-api/view/csv?states=NH&years=2024&actions_taken=1,3'
+uv run python -m faultlab.score data/vermont.csv
+uv run python -m faultlab.score data/vermont.csv data/new-hampshire.csv
 ```
 
 On 25 December 2026, all 6,985 decisions replayed to exactly the same score on an Apple silicon Mac.
