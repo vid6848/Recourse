@@ -14,7 +14,7 @@ def case_id(client, conn):
 
 
 def replayed(conn, case_id):
-    while work(conn, "w"):
+    while work(conn, None, "w"):
         pass
     return list_sha256(conn, case_id)
 

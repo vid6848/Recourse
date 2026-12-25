@@ -7,13 +7,15 @@ import os
 import time
 from dataclasses import astuple
 
+import httpx
 import psycopg
 
 from recourse import jobs
+from recourse.case import APPROVALS_NEEDED, approvals
 from recourse.fault import parse
 from recourse.recall import recall
 from recourse.remedy import remedy
-from recourse.settings import DATABASE_URL, adapter
+from recourse.settings import DATABASE_URL, REMEDY_URL, adapter
 
 log = logging.getLogger(__name__)
 
@@ -39,21 +41,44 @@ def replay(conn, job: dict):
         )
 
 
-def work(conn, name: str) -> bool:
+def send(conn, business: httpx.Client, job: dict):
+    if approvals(conn, job["case_id"]) < APPROVALS_NEEDED:
+        log.error("case %s is not approved as it stands, so nothing is sent", job["case_id"])
+        return
+    unsent = conn.execute(
+        "SELECT key, application_id, action FROM remedy"
+        " WHERE case_id = %s AND seq BETWEEN %s AND %s AND sent_at IS NULL ORDER BY seq",
+        (job["case_id"], job["first_seq"], job["last_seq"]),
+    ).fetchall()
+    for key, application_id, action in unsent:
+        body = {"key": key, "application_id": application_id, "action": action}
+        business.post("/remedies", json=body).raise_for_status()
+        # A crash here means the remedy is sent again. The business must ignore a key it has seen.
+        conn.execute("UPDATE remedy SET sent_at = now() WHERE key = %s", (key,))
+    jobs.finish(conn, job)
+
+
+def work(conn, business: httpx.Client, name: str) -> bool:
     """Do one job. False if there was none."""
     job = jobs.claim(conn, name)
     if job is None:
         return False
-    replay(conn, job)
+    if job["kind"] == "replay":
+        replay(conn, job)
+    else:
+        try:
+            send(conn, business, job)
+        except httpx.HTTPError as error:
+            log.error("job %s will be tried again: %s", job["id"], error)
     return True
 
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     name = f"worker-{os.getpid()}"
-    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+    with psycopg.connect(DATABASE_URL, autocommit=True) as conn, httpx.Client(base_url=REMEDY_URL) as business:
         while True:
-            if not work(conn, name):
+            if not work(conn, business, name):
                 time.sleep(0.2)
 
 

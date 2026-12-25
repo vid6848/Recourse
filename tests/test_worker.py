@@ -23,7 +23,7 @@ def test_batches_give_the_same_rings_as_one_recall(client, conn):
     decide(client, 180)
     fault = ended(LOOSER)
     open_case(conn, fault, "asha")
-    while work(conn, "w"):
+    while work(conn, None, "w"):
         pass
     whole = recall(conn, parse(fault), adapter)
     assert results(conn) == [(r.seq, r.ring) for r in whole]
@@ -46,7 +46,7 @@ def test_a_worker_that_lost_its_claim_saves_nothing(client, conn):
 def test_wrongly_approved_people_are_listed_and_left_alone(client, conn):
     decide(client, 100)
     open_case(conn, ended(STRICTER), "asha")
-    while work(conn, "w"):
+    while work(conn, None, "w"):
         pass
     assert conn.execute("SELECT count(*) > 0 FROM case_result WHERE ring = 'changed'").fetchone() == (True,)
     assert conn.execute("SELECT count(*) FROM remedy").fetchone() == (0,)
@@ -61,5 +61,5 @@ def test_one_person_gets_a_remedy_once(client, conn, known, count):
     if not known:
         conn.execute("UPDATE capsule SET application_id = NULL")
     open_case(conn, ended(LOOSER), "asha")
-    work(conn, "w")
+    work(conn, None, "w")
     assert conn.execute("SELECT count(*), min(action) FROM remedy").fetchone() == (count, "specialist")
