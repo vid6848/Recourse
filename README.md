@@ -4,7 +4,7 @@
 
 When a company finds out its AI was wrong, rolling back the model fixes tomorrow's decisions. The people it wrongly rejected yesterday stay rejected. Recourse finds them, works out what the answer should have been, repairs each case with human approval, and leaves proof that anyone can check.
 
-> **Status: design finished, build not started.** The only results so far are in [Early check](#early-check). Numbers marked *target* are goals.
+> **Status: early build.** Recording decisions and replaying them exactly both work ([try it](#run-it)). Inputs are not encrypted yet, and the other steps below are still a design. Numbers marked *target* are goals.
 
 ## Why this matters
 
@@ -210,6 +210,28 @@ The baselines are contacting everyone in the time window and replaying everythin
 4. A replay worker is killed, and the run continues.
 5. Two people approve the remedies.
 6. One old record is edited, and the verifier fails.
+
+## Run it
+
+You need Docker and [uv](https://docs.astral.sh/uv/).
+
+```bash
+docker compose up -d --wait
+mkdir -p data
+curl -L -o data/vermont.csv 'https://ffiec.cfpb.gov/v2/data-browser-api/view/csv?states=VT&years=2023&actions_taken=1,3'
+export RECOURSE_MODEL=$(uv run python -m recourse.train_mortgage data/vermont.csv)
+uv run uvicorn --factory recourse.api:from_env
+```
+
+In a second terminal, send the 6,985 held-out applications, replay every recorded decision and run the tests:
+
+```bash
+uv run python -m experiments.send_applications data/vermont.csv
+uv run python -m recourse.replay
+uv run pytest
+```
+
+On 25 December 2026, all 6,985 decisions replayed to exactly the same score on an Apple silicon Mac.
 
 ## Repository
 

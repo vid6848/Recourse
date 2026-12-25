@@ -39,6 +39,7 @@ def create_app(database_url: str, model_sha256: str, cutoff: float) -> FastAPI:
             min_size=1,
             max_size=8,
             timeout=3,
+            reconnect_timeout=5,  # the default backs off for minutes after a long outage
             check=ConnectionPool.check_connection,
             kwargs={"row_factory": dict_row},
         ) as pool:
