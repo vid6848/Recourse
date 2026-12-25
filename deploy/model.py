@@ -35,7 +35,7 @@ class Server:
     def start(self):
         self.process = subprocess.Popen(
             ["vllm", "serve", MODEL, "--revision", REVISION, "--served-model-name", "investigator"]
-            + ["--host", "0.0.0.0", "--port", "8000", "--max-model-len", "24576", "--gpu-memory-utilization", "0.92"]
+            + ["--host", "0.0.0.0", "--port", "8000", "--max-model-len", "24576", "--max-num-seqs", "32", "--gpu-memory-utilization", "0.92"]
             + ["--reasoning-parser", "qwen3", "--limit-mm-per-prompt", '{"image": 0, "video": 0}']
         )
 
