@@ -18,12 +18,18 @@ LAB_URL = DATABASE_URL.rsplit("/", 1)[0] + "/recourse_lab"
 
 
 @contextmanager
-def empty_lab():
-    """A connection to a new, empty lab database. Any earlier lab database is dropped."""
+def empty_database(name: str):
+    """A connection to a new, empty database. Any earlier one with this name is dropped."""
     with psycopg.connect(DATABASE_URL, autocommit=True) as admin:
-        admin.execute("DROP DATABASE IF EXISTS recourse_lab WITH (FORCE)")
-        admin.execute("CREATE DATABASE recourse_lab")
-    with psycopg.connect(LAB_URL, autocommit=True) as conn:
+        admin.execute(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
+        admin.execute(f"CREATE DATABASE {name}")
+    with psycopg.connect(DATABASE_URL.rsplit("/", 1)[0] + f"/{name}", autocommit=True) as conn:
+        yield conn
+
+
+@contextmanager
+def empty_lab():
+    with empty_database("recourse_lab") as conn:
         schema.create(conn)
         yield conn
 
@@ -33,28 +39,26 @@ def now(conn) -> datetime:
 
 
 @contextmanager
-def serving(model_sha256: str, cutoff: float):
-    """A client for the real API, running in its own process."""
+def serving(*app: str, **env: str):
+    """A client for an app, running in its own process. `app` is what uvicorn needs to find it."""
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = str(free.getsockname()[1])
     server = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "--factory", "recourse.api:from_env"]
-        + ["--port", port, "--log-level", "warning"],
-        env=os.environ
-        | {"RECOURSE_DATABASE_URL": LAB_URL, "RECOURSE_MODEL": model_sha256, "RECOURSE_CUTOFF": str(cutoff)},
+        [sys.executable, "-m", "uvicorn", *app, "--port", port, "--log-level", "warning"],
+        env=os.environ | env,
     )
     try:
-        with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=30) as api:
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=30) as client:
             while True:
                 try:
-                    api.get("/openapi.json")
+                    client.get("/openapi.json")
                     break
                 except httpx.ConnectError:
                     if server.poll() is not None:
-                        raise RuntimeError("the API did not start") from None
+                        raise RuntimeError(f"{app[-1]} did not start") from None
                     time.sleep(0.02)
-            yield api
+            yield client
     finally:
         server.terminate()
         server.wait()
@@ -62,7 +66,8 @@ def serving(model_sha256: str, cutoff: float):
 
 def decide(model_sha256: str, cutoff: float, requests: list[dict]) -> dict[str, str]:
     """Send every request and return the answer for each application."""
-    with serving(model_sha256, cutoff) as api, ThreadPoolExecutor(8) as pool:
+    env = {"RECOURSE_DATABASE_URL": LAB_URL, "RECOURSE_MODEL": model_sha256, "RECOURSE_CUTOFF": str(cutoff)}
+    with serving("--factory", "recourse.api:from_env", **env) as api, ThreadPoolExecutor(8) as pool:
         replies = list(pool.map(lambda body: api.post("/v1/decisions", json=body), requests))
     for reply in replies:
         reply.raise_for_status()
