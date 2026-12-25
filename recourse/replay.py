@@ -7,14 +7,17 @@ import sys
 import psycopg
 from psycopg.rows import dict_row
 
-from recourse import model
-from recourse.settings import DATABASE_URL, adapter
+from recourse import keys, model
+from recourse.settings import DATABASE_URL, adapter, secret
+from recourse.vault import Vault
 
 
 def check(capsule: dict, booster, adapter) -> str | None:
     """Why this decision cannot be reproduced, or None if it can."""
     if capsule["code_sha256"] != adapter.CODE_SHA256:
         return "feature code changed"
+    if capsule["inputs"] is None:
+        return "inputs cannot be unlocked"
     try:
         features = adapter.features(capsule["inputs"])
     except (KeyError, TypeError, ValueError):
@@ -29,14 +32,14 @@ def check(capsule: dict, booster, adapter) -> str | None:
     return None
 
 
-def replay(conn, adapter) -> tuple[int, list[tuple[int, str]]]:
+def replay(conn, vault, adapter) -> tuple[int, list[tuple[int, str]]]:
     """Number of decisions replayed, and (sequence number, reason) for each problem."""
     problems, boosters, count, expected = [], {}, 0, 1
     # Read the counter first: every number up to it is already committed.
     last = conn.execute("SELECT last FROM capsule_counter").fetchone()[0]
     with conn.transaction(), conn.cursor(name="replay", row_factory=dict_row) as capsules:
         capsules.execute("SELECT * FROM capsule WHERE seq <= %s ORDER BY seq", (last,))
-        for capsule in capsules:
+        for capsule in keys.unlock(conn, vault, capsules):
             problems += [(seq, "record missing") for seq in range(expected, capsule["seq"])]
             expected = capsule["seq"] + 1
             count += 1
@@ -52,7 +55,7 @@ def replay(conn, adapter) -> tuple[int, list[tuple[int, str]]]:
 
 def main():
     with psycopg.connect(DATABASE_URL) as conn:
-        count, problems = replay(conn, adapter)
+        count, problems = replay(conn, Vault(secret("RECOURSE_OPERATOR_TOKEN")), adapter)
     missing = sum(reason == "record missing" for _, reason in problems)
     print(f"{count} replayed, {count - len(problems) + missing} exact, {missing} missing")
     for seq, reason in problems:

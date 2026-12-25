@@ -12,10 +12,11 @@ from pathlib import Path
 import psycopg
 from psycopg.errors import UniqueViolation
 
-from recourse import jobs, model
+from recourse import jobs, keys, model
 from recourse.fault import WrongModel, parse
 from recourse.recall import EXPOSED, scope
-from recourse.settings import DATABASE_URL
+from recourse.settings import DATABASE_URL, secret
+from recourse.vault import Vault
 
 APPROVALS_NEEDED = 2
 
@@ -28,7 +29,7 @@ def person(name: str) -> str:
     return name.strip().lower()
 
 
-def open_case(conn, fault_text: str, proposed_by: str) -> int:
+def open_case(conn, vault: Vault, fault_text: str, proposed_by: str) -> int:
     fault = parse(fault_text)
     if fault.window.end > datetime.now(timezone.utc):
         raise Refused("the fault window has not ended yet, so more decisions could join it")
@@ -36,16 +37,18 @@ def open_case(conn, fault_text: str, proposed_by: str) -> int:
         model.load(conn, fault.correction.use_model)
     try:
         with conn.transaction():
-            # Wait for any decision that is being recorded right now.
+            # Wait for any decision that is being recorded right now. The window has ended, so none can join later.
             conn.execute("SELECT 1 FROM capsule_counter FOR UPDATE")
-            seqs = [row[0] for row in conn.execute(f"SELECT seq FROM ({EXPOSED}) AS e ORDER BY seq", scope(fault))]
-            if not seqs:
+        with conn.transaction():
+            exposed = conn.execute(f"SELECT seq, application_id FROM ({EXPOSED}) AS e ORDER BY seq", scope(fault)).fetchall()
+            if not exposed:
                 raise Refused("no recorded decision was exposed to this fault")
             case_id = conn.execute(
                 "INSERT INTO recall_case (fault, proposed_by) VALUES (%s, %s) RETURNING id",
                 (fault.model_dump_json(by_alias=True), person(proposed_by)),
             ).fetchone()[0]
-            jobs.add(conn, case_id, "replay", seqs)
+            keys.share(conn, vault, case_id, list({person for _, person in exposed}))
+            jobs.add(conn, case_id, "replay", [seq for seq, _ in exposed])
     except UniqueViolation:
         raise Refused("a case is already open for this exact fault") from None
     return case_id
@@ -146,7 +149,7 @@ def main():
     with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
         try:
             if args.command == "open":
-                print(open_case(conn, args.fault.read_text(), args.by))
+                print(open_case(conn, Vault(secret("RECOURSE_OPERATOR_TOKEN")), args.fault.read_text(), args.by))
             elif args.command == "show":
                 print(show(conn, args.case))
             else:

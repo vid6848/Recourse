@@ -11,11 +11,12 @@ from pathlib import Path
 import psycopg
 from psycopg.rows import dict_row
 
-from recourse import model
+from recourse import keys, model
 from recourse.correct import correct
 from recourse.fault import Fault, parse
 from recourse.replay import check
-from recourse.settings import DATABASE_URL, adapter
+from recourse.settings import DATABASE_URL, adapter, secret
+from recourse.vault import Vault
 
 
 @dataclass
@@ -50,8 +51,11 @@ def scope(fault: Fault, first: int = 0, last: int = 2**62) -> dict:
     }
 
 
-def recall(conn, fault: Fault, adapter, skip: bool = True, **limits) -> list[Result]:
-    """Place each exposed decision in a ring. skip=False reruns untouched decisions too."""
+def recall(conn, vault, fault: Fault, adapter, skip: bool = True, case_id=None, **limits) -> list[Result]:
+    """Place each exposed decision in a ring. skip=False reruns untouched decisions too.
+
+    With a case, the vault needs access to that case only.
+    """
     where = scope(fault, **limits)
     boosters = {}
 
@@ -68,6 +72,8 @@ def recall(conn, fault: Fault, adapter, skip: bool = True, **limits) -> list[Res
             return result("cannot tell", reason="supplier not recorded")
         if capsule["code_sha256"] != adapter.CODE_SHA256:
             return result("cannot tell", reason="feature code changed")
+        if capsule["inputs"] is None:
+            return result("cannot tell", reason="inputs cannot be unlocked")
         try:
             inputs, model_sha256, cutoff = correct(fault, capsule, adapter)
             features = adapter.features(inputs)
@@ -91,7 +97,7 @@ def recall(conn, fault: Fault, adapter, skip: bool = True, **limits) -> list[Res
         return result(ring, corrected=corrected)
 
     with conn.transaction(), conn.cursor(name="recall", row_factory=dict_row) as capsules:
-        return [place(capsule) for capsule in capsules.execute(EXPOSED, where)]
+        return [place(c) for c in keys.unlock(conn, vault, capsules.execute(EXPOSED, where), case_id)]
 
 
 def rings(results: list[Result]) -> dict[str, int]:
@@ -111,7 +117,7 @@ def rings(results: list[Result]) -> dict[str, int]:
 def main():
     fault = parse(Path(sys.argv[1]).read_text())
     with psycopg.connect(DATABASE_URL) as conn:
-        results = recall(conn, fault, adapter)
+        results = recall(conn, Vault(secret("RECOURSE_OPERATOR_TOKEN")), fault, adapter)
     for ring, count in rings(results).items():
         print(f"{ring:12} {count:>7}")
     for reason, count in Counter(r.reason for r in results if r.reason).items():
