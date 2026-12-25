@@ -43,6 +43,13 @@ def test_dividing_is_understood():
     assert finding.faults[0].correction.multiply_by == 1 / 7
 
 
+@pytest.mark.parametrize("said, used", [(12, 12), (11.36, 12), (11.5, 12), (13.5, 13.5)])
+def test_a_rough_number_becomes_the_common_one_it_is_close_to(said, used):
+    rows = history(lambda inputs: inputs | {FIELD: inputs[FIELD] / used})
+    finding, *_ = run([say("unit_error", operation="multiply", number=said)], rows=rows)
+    assert finding.faults[0].correction.multiply_by == used
+
+
 @pytest.mark.parametrize(
     "reply",
     [

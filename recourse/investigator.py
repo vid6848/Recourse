@@ -6,6 +6,7 @@ The model only explains alarms. Code turns each explanation into a fault, tests 
 here opens a case: a person reads the result first.
 """
 import json
+import math
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -17,10 +18,10 @@ import psycopg
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from recourse.clues import Release, Shift, notes, read, releases
-from recourse.fault import Fault, build
+from recourse.fault import Fault, UnitError, build
 from recourse.monitor import HEALTHY, alarms, describe
 from recourse.settings import DATABASE_URL, adapter, secret
-from recourse.theory import confirmed_by_rule, test
+from recourse.theory import SIMPLE, confirmed_by_rule, test
 from recourse.vault import Vault
 
 TURNS = 5
@@ -143,6 +144,18 @@ def as_fault(explanation: Explanation, found: dict[str, Shift | Release]) -> Fau
     )
 
 
+def exact(fault: Fault) -> Fault | None:
+    """The common unit mistake this correction is probably a rough version of, such as 12 for 11.36."""
+    if not isinstance(fault, UnitError):
+        return None
+    by = fault.correction.multiply_by
+    nearest = min(SIMPLE, key=lambda each: abs(math.log(each / by)))
+    # shortcut: a true rate within 10% of a common mistake, such as 110 yen, is replaced too. Fix when one turns up.
+    if abs(nearest / by - 1) > 0.1:
+        return None
+    return fault.model_copy(update={"correction": fault.correction.model_copy(update={"multiply_by": nearest})})
+
+
 def investigate(rows, releases_found, alarms_found, written, ask=ask, healthy: int = HEALTHY) -> Finding:
     found = {f"A{number}": alarm for number, alarm in enumerate(alarms_found, 1)}
     finding, open_alarms = Finding(), set(found)
@@ -174,6 +187,9 @@ def investigate(rows, releases_found, alarms_found, written, ask=ask, healthy: i
                 except ValueError as error:
                     results.append(f"{label}: refused. {error}")
                     continue
+                rounded = exact(fault)
+                if rounded and test(rows, releases_found, rounded, healthy).confirmed:
+                    fault = rounded
                 verdict = test(rows, releases_found, fault, healthy)
                 if not verdict.confirmed:
                     results.append(f"{label}: rejected, because {verdict.reason}.")
