@@ -113,3 +113,10 @@ CREATE TABLE IF NOT EXISTS log_head (
     last     bigint NOT NULL
 );
 INSERT INTO log_head (last) VALUES (0) ON CONFLICT DO NOTHING;
+
+-- What the business says it changed, in its own words. Untrusted text: it may be vague, wrong or hostile.
+CREATE TABLE IF NOT EXISTS change_note (
+    id       bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    noted_at timestamptz NOT NULL,
+    note     text NOT NULL CHECK (length(note) BETWEEN 1 AND 300)
+);
