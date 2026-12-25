@@ -78,3 +78,24 @@ def test_cannot_tell(client, conn, sql, reason):
     conn.execute(sql)
     (result,) = recall(conn, fault(FRACTION), adapter)
     assert (result.ring, result.reason) == ("cannot tell", reason)
+
+
+def test_skipping_changes_no_result_and_saves_reruns(decisions, conn, model_body, monkeypatch):
+    rng = random.Random(13)
+    other = train([(application(rng), rng.random() < 0.6) for _ in range(300)], rounds=10)
+    current, other = model.save(conn, model_body), model.save(conn, other)
+    faults = [f"kind: wrong_cutoff\ncorrection: {{ set_cutoff: {c} }}" for c in (0.5, 0.7)]
+    faults += [f"kind: wrong_model\ncorrection: {{ use_model: {m} }}" for m in (current, other)]
+    faults += [
+        f"kind: unit_error\nfield: {field}\ncorrection: {{ multiply_by: {by} }}"
+        for field in ("income", "loan_amount", "loan_to_value_ratio")
+        for by in (1, 12, 0.01)
+    ]
+    for rest in faults:
+        skipped, full = (recall(conn, fault(rest), adapter, skip=skip) for skip in (True, False))
+        assert [(r.seq, r.ring) for r in skipped] == [(r.seq, r.ring) for r in full]
+
+    calls, score = [], model.score
+    monkeypatch.setattr(model, "score", lambda *a: calls.append(1) or score(*a))
+    recall(conn, fault(FRACTION), adapter)
+    assert len(calls) == 2 * 60  # original and corrected, for touched decisions only
