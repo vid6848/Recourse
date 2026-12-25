@@ -62,3 +62,13 @@ CREATE TABLE IF NOT EXISTS case_result (
     reason         text,
     PRIMARY KEY (case_id, seq)
 );
+
+CREATE TABLE IF NOT EXISTS remedy (
+    key            text PRIMARY KEY,
+    case_id        bigint NOT NULL REFERENCES recall_case,
+    seq            bigint NOT NULL REFERENCES capsule (seq),
+    application_id text,
+    action         text NOT NULL CHECK (action IN ('reconsider', 'specialist')),
+    sent_at        timestamptz
+);
+CREATE INDEX IF NOT EXISTS remedy_by_case ON remedy (case_id, seq);
