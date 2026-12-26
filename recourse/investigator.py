@@ -9,7 +9,7 @@ import json
 import math
 import sys
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Literal
 
@@ -21,7 +21,7 @@ from recourse.clues import Release, Shift, notes, read, releases
 from recourse.fault import Fault, UnitError, build
 from recourse.monitor import HEALTHY, alarms, describe
 from recourse.settings import DATABASE_URL, adapter, secret
-from recourse.theory import SIMPLE, confirmed_by_rule, test
+from recourse.theory import SIMPLE, confirmed_by_rule, explains, test
 from recourse.vault import Vault
 
 TURNS = 5
@@ -207,6 +207,40 @@ def with_rules(finding: Finding, rows, releases_found, alarms_found) -> list[Fau
     """The model's faults, plus any the simple rules can confirm for alarms it could not explain."""
     left = [alarms_found[int(name[1:]) - 1] for name in finding.unexplained]
     return finding.faults + confirmed_by_rule(rows, releases_found, left)
+
+
+def report(rows, releases_found, alarms_found, written, ask=None) -> dict:
+    """What a person needs to judge each alarm. The rules check every alarm, also those the model calls intended.
+
+    Without `ask`, or if the model does not answer, only the rules are used.
+    """
+    by_rules = confirmed_by_rule(rows, releases_found, alarms_found)
+    finding, problem = Finding(), "The AI was not asked."
+    if ask and alarms_found:
+        try:
+            finding, problem = investigate(rows, releases_found, alarms_found, written, ask), None
+        except (httpx.HTTPError, ConnectionError):
+            problem = "The AI did not answer."
+
+    def about(alarm, faults: list[Fault]) -> list[dict]:
+        return [fault.model_dump(mode="json", by_alias=True) for fault in faults if explains(fault, alarm)]
+
+    return {
+        "decisions": len(rows),
+        "ai_problem": problem,
+        "alarms": [
+            {
+                "name": name,
+                "about": asdict(alarm) | {"kind": getattr(alarm, "kind", "input")},
+                "ai_faults": about(alarm, finding.faults),
+                "ai_intended": finding.intended.get(name),
+                "rule_faults": about(alarm, by_rules),
+            }
+            for name, alarm in ((f"A{number}", alarm) for number, alarm in enumerate(alarms_found, 1))
+        ],
+        "notes": [{"at": at, "note": note} for at, note in written],
+        "conversation": finding.messages[1:],  # the first message is the fixed instructions
+    }
 
 
 def main():
