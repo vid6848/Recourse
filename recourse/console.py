@@ -3,14 +3,18 @@ from collections.abc import Callable
 from pathlib import Path
 
 import psycopg
-from fastapi import APIRouter, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from recourse import case
+from recourse import case, evidence, log
+from recourse.clues import notes, read, releases
 from recourse.fault import Fault
+from recourse.investigator import report
+from recourse.monitor import alarms
+from recourse.settings import adapter
 from recourse.vault import Vault
 
 BUILT = Path(__file__).parent.with_name("console") / "dist"
@@ -46,7 +50,8 @@ def protect(app: FastAPI):
         return JSONResponse({"detail": str(reason)}, 409)
 
 
-def routes(database_url: str, vault: Callable[[], Vault]) -> APIRouter:
+def routes(database_url: str, vault: Callable[[], Vault], ask=None) -> APIRouter:
+    """`ask` sends a conversation to the AI. Leave it out and only the rules are used."""
     router = APIRouter(prefix="/v1")
 
     def connect():
@@ -66,6 +71,13 @@ def routes(database_url: str, vault: Callable[[], Vault]) -> APIRouter:
                 dict(zip(("id", "proposed_by", "opened_at", "closed_at", "kind"), row, strict=True)) for row in cases
             ],
         }
+
+    @router.post("/investigations")
+    def investigate():
+        # shortcut: reads every decision, so it takes seconds for thousands. Limit it to recent ones after that.
+        with connect() as conn:
+            rows = read(conn, vault())
+            return report(rows, releases(conn, rows, adapter), alarms(conn, rows, adapter), notes(conn), ask)
 
     @router.post("/cases", status_code=201)
     def open_case(new: NewCase):
@@ -87,6 +99,24 @@ def routes(database_url: str, vault: Callable[[], Vault]) -> APIRouter:
     def approve(case_id: int, approval: Approval):
         with connect() as conn:
             return {"approvals": case.approve(conn, case_id, approval.by, approval.list)}
+
+    @router.get("/cases/{case_id}/evidence")
+    def read_evidence(case_id: int, since: int | None = Query(None, ge=0, description="size of an earlier checkpoint")):
+        with connect() as conn:
+            try:
+                return evidence.export(conn, vault(), case_id, None if since is None else {"size": since})
+            except LookupError as error:
+                raise HTTPException(409, str(error)) from None
+
+    @router.get("/log/checkpoint")
+    def read_checkpoint():
+        with connect() as conn:
+            log_id, entries = log.read(conn)
+        return log.checkpoint(vault(), log_id, log.Tree([entry.encode() for entry in entries]))
+
+    @router.get("/log/key", response_class=PlainTextResponse)
+    def read_key():
+        return vault().log_public_key()
 
     return router
 

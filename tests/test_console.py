@@ -47,6 +47,20 @@ def test_a_case_runs_from_opening_to_closing(client, conn, case_id):
     assert client.get("/v1/overview").json()["cases"][0]["closed_at"] == end["closed_at"]
 
 
+def test_evidence_is_only_for_closed_cases(client, conn, case_id):
+    assert client.get(f"/v1/cases/{case_id}/evidence").status_code == 409
+    size = client.get("/v1/log/checkpoint").json()["size"]
+    replay(conn)
+    shown = client.get(f"/v1/cases/{case_id}").json()["list"]
+    for name in ("ravi", "meera"):
+        client.post(f"/v1/cases/{case_id}/approvals", json={"by": name, "list": shown})
+    while work(conn, WORKER, Business().client(), "w"):
+        pass
+    evidence = client.get(f"/v1/cases/{case_id}/evidence", params={"since": size}).json()
+    assert evidence["case"] == case_id and evidence["since"]["size"] == size
+    assert client.get("/v1/log/key").text
+
+
 def test_the_rules_hold_over_the_web(client, conn, case_id):
     path = f"/v1/cases/{case_id}"
 
@@ -67,8 +81,11 @@ def test_the_rules_hold_over_the_web(client, conn, case_id):
 
 def test_replies_hold_no_application_ids(client, conn, case_id):
     replay(conn)
+    decide(client, 700, supplier="B")  # enough for the monitor
     people = [row[0] for row in conn.execute("SELECT DISTINCT application_id FROM capsule")]
-    text = json.dumps([client.get(path).json() for path in ("/v1/overview", f"/v1/cases/{case_id}")])
+    replies = [client.get("/v1/overview"), client.get(f"/v1/cases/{case_id}"), client.post("/v1/investigations")]
+    assert [reply.status_code for reply in replies] == [200, 200, 200]
+    text = json.dumps([reply.json() for reply in replies])
     assert not [person for person in people if f'"{person}"' in text]
 
 

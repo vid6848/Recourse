@@ -41,7 +41,7 @@ class Application(BaseModel):
     inputs: adapter.Input
 
 
-def create_app(database_url: str, model_sha256: str, cutoff: float) -> FastAPI:
+def create_app(database_url: str, model_sha256: str, cutoff: float, ask=None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
         with ConnectionPool(
@@ -62,7 +62,7 @@ def create_app(database_url: str, model_sha256: str, cutoff: float) -> FastAPI:
 
     app = FastAPI(title="Recourse", lifespan=lifespan)
     console.protect(app)
-    app.include_router(console.routes(database_url, lambda: app.state.vault))
+    app.include_router(console.routes(database_url, lambda: app.state.vault, ask))
 
     @app.exception_handler(psycopg.Error)
     def database_failed(request, error):
