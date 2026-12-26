@@ -83,6 +83,16 @@ export type Demo = {
   edited: number | null;
 };
 
+/** True only in the public website, where a recording of the demo answers instead of a server. */
+export const RECORDED = import.meta.env.MODE === "website";
+
+async function load() {
+  const [{ player }, tape] = await Promise.all([import("./recorded.ts"), fetch("recording.json")]);
+  return player(await tape.json());
+}
+const recording = RECORDED ? load() : null;
+recording?.catch(() => {}); // each question below reports it
+
 export class Failed extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -94,9 +104,9 @@ export class Failed extends Error {
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let reply: Response;
   try {
-    reply = await fetch(path, init);
+    reply = await (recording ? (await recording)(path, init) : fetch(path, init));
   } catch {
-    throw new Failed(0, "The Recourse server is not answering. Check that it is still running.");
+    throw new Failed(0, RECORDED ? "The recording did not load. Refresh the page to try again." : "The Recourse server is not answering. Check that it is still running.");
   }
   const body = await reply.json().catch(() => null);
   if (!reply.ok) {

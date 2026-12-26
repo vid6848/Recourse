@@ -2,7 +2,7 @@
 .venv/
 __pycache__/
 node_modules*
-dist/
+dist*/
 data/
 mlruns/
 .DS_Store
