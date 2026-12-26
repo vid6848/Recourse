@@ -1,3 +1,13 @@
+const blind = {
+  head: ["Runs that harmed someone", "Noticed", "Right cause", "Harmed people repaired", "Perfect runs"],
+  rows: [
+    ["One fault it knows, 78 runs", "100%", "91%", "93%", "77%"],
+    ["Two of those at once, 32 runs", "100%", "81%", "94%", "69%"],
+    ["A fault it does not know, 39 runs", "82%", "0%", "3%", "0%"],
+    ["Total, 149 runs", "95%", "65%", "70%", "55%"],
+  ],
+};
+
 const recall = {
   head: ["Fault", "Exposed", "Changed", "Harmed", "Found", "Wrongly flagged"],
   rows: [
@@ -74,7 +84,13 @@ export function Results() {
         <p className="lead">We hid faults in real mortgage applications on purpose, so we knew the right answers. Then Recourse had to find them.</p>
       </section>
       <section className="sheet">
-        <h2>Every harmed person found, and nobody wrongly flagged</h2>
+        <h2>Told nothing, it repaired 70% of harmed people</h2>
+        <Table {...blind} label="The blind test" />
+        <p>200 runs with random hidden faults, in eight states Recourse had never seen. The rules were published before the first run. The 70% is an average over the 149 runs that harmed someone, and its 95% interval is 62% to 77%. In a perfect run, everyone harmed was repaired and nobody else was contacted.</p>
+        <p>It did well on kinds of fault it has a repair for. It usually noticed the others but could not fix them. When the applicants themselves changed and nothing was broken, it raised a false alarm all 10 times, and in 6 of those it offered new decisions to people who were never harmed.</p>
+      </section>
+      <section className="sheet">
+        <h2>Told what broke, it found every harmed person</h2>
         <Table {...recall} label="Finding who was harmed" />
         <p>7,000 applications from New Hampshire in 2024, which the model never saw. These scores assume the right fault was given. With a start date set too early, a Vermont recall wrongly flagged 3 people.</p>
         <p>With two faults at once, weekly income and a wrong cutoff, Recourse's rules named both causes and one case then found all 291 harmed people in New Hampshire and all 736 in Vermont, with nobody wrongly flagged. The first version repaired one fault at a time and found 271 and 688. We fixed it after seeing that, so this is a repeat and not a blind test.</p>

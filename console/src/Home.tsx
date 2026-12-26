@@ -247,8 +247,8 @@ export function Home() {
             <div>
               <dt>623 of 623</dt>
               <dd>
-                <strong>harmed people found, with nobody wrongly flagged</strong>
-                Four single faults and one pair, in 7,000 applications from New Hampshire. Recourse was told the single faults, and its rules worked out the pair. The first version missed 20 people hit by both faults of the pair. We fixed that and ran the same test again.
+                <strong>harmed people found when Recourse knew the fault, with nobody wrongly flagged</strong>
+                Four single faults and one pair, in 7,000 applications from New Hampshire. Recourse was told the single faults, and its rules worked out the pair. The first version missed 20 people hit by both faults of the pair. We fixed that and ran the same test again. In a harder test with random hidden faults in eight new states, it repaired 70% of harmed people in an average run.
               </dd>
             </div>
             <div>
