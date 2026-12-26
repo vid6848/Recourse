@@ -3,6 +3,7 @@ import {
 } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ANSWERS } from "./answers.ts";
+import { RECORDED } from "./api.ts";
 import { Crowd } from "./Crowd.tsx";
 import { Glass } from "./Glass.tsx";
 import { NewHampshire, Vermont } from "./Houses.tsx";
@@ -286,7 +287,7 @@ export function Home() {
           <h2>Run a recall yourself</h2>
           <p className="lead">Break the income feed, find who it hurt, approve the repairs, then try to cheat the record.</p>
           <a className="button primary" href="#/console">Open the console</a>
-          <p className="quiet">The applications are real public records with no names. The bank, its AI and the fault are simulated. Recourse is an early build with no login yet.</p>
+          <p className="quiet">{RECORDED && "The console here plays back a recording of a real run. "}The applications are real public records with no names. The bank, its AI and the fault are simulated. Recourse is an early build with no login yet.</p>
         </div>
       </section>
     </main>

@@ -1,6 +1,6 @@
 # Running each part by hand
 
-Set up the project with the commands in the [README](../README.md#run-the-demo) first. To use the console with your own records, start the server like this, build the console once with `npm --prefix console install && npm --prefix console run build`, and open http://127.0.0.1:8000. It uses the rules only and never contacts the AI model.
+Run `./demo.sh` once first, as in the [README](../README.md#run-the-demo), and stop it with Ctrl+C. To use the console with your own records, start the server like this and open http://127.0.0.1:8000. It uses the rules only and never contacts the AI model.
 
 ```bash
 export RECOURSE_MODEL=$(uv run python -m recourse.train_mortgage data/vermont.csv)
@@ -100,3 +100,14 @@ uv run python -m faultlab.diagnose --ai --hard data/vermont.csv
 uv run python -m faultlab.diagnose --ai data/vermont.csv data/new-hampshire.csv
 uv run python -m faultlab.diagnose --ai --hard data/vermont.csv data/new-hampshire.csv
 ```
+
+The [website](https://vid6848.github.io/Recourse/) plays back the files in `console/recording`. To record them again and see the result, run these and open the address that the last one prints:
+
+```bash
+uv run python -m faultlab.record data/vermont.csv
+npm --prefix console test
+npm --prefix console run build:website
+npm --prefix console exec -- vite preview console --outDir dist-website
+```
+
+The recorder stops without saving if its two runs disagree or if a file holds a password, an application ID or a path on your computer.

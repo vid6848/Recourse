@@ -1,4 +1,4 @@
-import { type Demo, type Overview as Data, useLive } from "./api.ts";
+import { type Demo, type Overview as Data, RECORDED, useLive } from "./api.ts";
 import { kinds, number, percent } from "./words.ts";
 
 function suppliers(answers: Data["answers"]) {
@@ -37,6 +37,12 @@ export function Overview({ demo, checking, problem, check }: {
         <button className="primary" onClick={check} disabled={!total || checking || demo?.sending}>
           {checking ? "Checking the record" : "Check for problems"}
         </button>
+        {RECORDED && (
+          <p className="quiet">
+            This is a recording of a real run on 5,238 public mortgage applications, played back in your browser. Your clicks
+            and the names you type stay on this page. Refresh to start again.
+          </p>
+        )}
         {(problem || error) && <p className="failed" role="alert">{problem ?? error?.message}</p>}
       </section>
 

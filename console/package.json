@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build"
+    "build": "tsc && vite build",
+    "build:website": "tsc && vite build --mode website",
+    "test": "node --test recorded.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/special-gothic": "^6.0.0",

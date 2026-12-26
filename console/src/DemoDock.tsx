@@ -1,4 +1,4 @@
-import { type Demo, post, useAction } from "./api.ts";
+import { type Demo, post, RECORDED, useAction } from "./api.ts";
 import { Glass } from "./Glass.tsx";
 import { number } from "./words.ts";
 
@@ -11,7 +11,7 @@ export function DemoDock({ demo, reload }: { demo: Demo; reload: () => Promise<v
 
   return (
     <Glass as="aside" className="dock" aria-label="Demo controls">
-      <span className="dock-name">Simulated bank</span>
+      <span className="dock-name">{RECORDED ? "Recorded demo" : "Simulated bank"}</span>
       {demo.sending ? (
         <span role="status">{number(sent[arriving])} of {number(of[arriving])} applications sent</span>
       ) : !sent.healthy ? (

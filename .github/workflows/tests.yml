@@ -28,20 +28,34 @@ jobs:
 
       - name: Check the verifier
         run: go vet -C verifier ./... && go test -C verifier ./...
-      - name: Build the console
-        run: npm --prefix console ci && npm --prefix console run build
-
-      - name: Start the database and the vault
-        run: |
-          for name in UNSEAL_KEY OPERATOR_TOKEN WORKER_TOKEN; do echo "RECOURSE_$name=$(openssl rand -hex 32)"; done > .env
-          docker compose up -d --wait
       - uses: actions/cache@v6
         with:
           path: data/vermont.csv
           key: vermont-2023
-      - name: Download the public mortgage applications
+      - name: Set everything up and open the demo with one command
         run: |
-          mkdir -p data
-          test -s data/vermont.csv || curl --fail --retry 3 -L -o data/vermont.csv 'https://ffiec.cfpb.gov/v2/data-browser-api/view/csv?states=VT&years=2023&actions_taken=1,3'
+          ./demo.sh & demo=$!
+          timeout 300 sh -c 'until curl -sf http://127.0.0.1:8000/demo/state; do sleep 1; done'
+          kill $demo && wait $demo || true
+      - name: Build the website and test its recording
+        run: npm --prefix console run build:website && npm --prefix console test
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: console/dist-website
       - name: Test recording, recall, repair and proof
         run: uv run --locked pytest
+
+  website:
+    needs: tests
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deploy

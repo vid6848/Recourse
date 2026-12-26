@@ -1,6 +1,6 @@
 import { NotePencilIcon, RobotIcon, RulerIcon } from "@phosphor-icons/react";
 import { useState } from "react";
-import { type Alarm, type Demo, type Investigation as Found, post, type Single, useAction } from "./api.ts";
+import { type Alarm, type Demo, type Investigation as Found, post, RECORDED, type Single, useAction } from "./api.ts";
 import { cause, fix, noticed, number, percent, reason, when } from "./words.ts";
 
 const key = ({ kind, field, fields, where, correction }: Single) => JSON.stringify([kind, field, fields, where, correction]);
@@ -145,7 +145,7 @@ function AlarmReport({ alarm, found, saved }: { alarm: Alarm; found: Found; save
           {saved && said && (
             <p className="quiet">
               This is a saved reply from an earlier run of these same applications. Times and rounded figures in it can differ
-              slightly.{suggested && " The test ran just now, on this record."}
+              slightly.{suggested && (RECORDED ? " The test was run again during this recording." : " The test ran just now, on this record.")}
             </p>
           )}
         </section>
