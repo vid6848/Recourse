@@ -34,8 +34,6 @@ from recourse.train_mortgage import split, train
 from recourse.vault import Vault
 
 SERVER = DATABASE_URL.rsplit("/", 1)[0]
-DEMO_URL = f"{SERVER}/recourse_demo"
-DESK_URL = f"{SERVER}/recourse_demo_desk"
 PORT = 8000
 A_SECOND = 400  # applications, so that people can watch them arrive
 WORKERS = 2
@@ -60,8 +58,8 @@ def saved_reply(messages: list[dict]) -> str:
 class Lab:
     """The bank's side of the demo: its applications, the workers and one tampered record."""
 
-    def __init__(self, api_url: str, desk_url: str, verifier: Path, requests: list[dict]):
-        self.api_url, self.desk_url, self.verifier = api_url, desk_url, verifier
+    def __init__(self, database_url: str, api_url: str, desk_url: str, verifier: Path, requests: list[dict]):
+        self.database_url, self.api_url, self.desk_url, self.verifier = database_url, api_url, desk_url, verifier
         first, last = (int(len(requests) * edge) for edge in (USUAL.start, USUAL.end))
         (income, *_) = scenarios(USUAL, CUTOFF, "", "", "")
         self.batches = {"healthy": requests[:first], "broken": [income.broken(r) for r in requests[first:last]]}
@@ -99,7 +97,7 @@ class Lab:
         """The same notes, in the same order, as when the saved reply was given."""
         said = [json.loads(line.split(" ", 2)[2]) for line in SAVED["asked"].splitlines() if re.match(r"\d+\. ", line)]
         assert NOTES["Income in the wrong unit"][0] in said
-        with psycopg.connect(DEMO_URL) as conn:
+        with psycopg.connect(self.database_url) as conn:
             conn.cursor().executemany(
                 "INSERT INTO change_note (noted_at, note) VALUES (clock_timestamp(), %s)", [(note,) for note in said]
             )
@@ -109,7 +107,7 @@ class Lab:
 
     def start_workers(self):
         env = {
-            "RECOURSE_DATABASE_URL": DEMO_URL,
+            "RECOURSE_DATABASE_URL": self.database_url,
             "RECOURSE_REMEDY_URL": self.desk_url,
             "RECOURSE_CLAIM_SECONDS": "6",
         }
@@ -154,7 +152,7 @@ def controls(lab: Lab) -> APIRouter:
         alive = {f"worker-{worker.pid}": worker for worker in lab.workers if worker.poll() is None}
         if not alive:
             raise HTTPException(409, "no worker is running")
-        with psycopg.connect(DEMO_URL) as conn:
+        with psycopg.connect(lab.database_url) as conn:
             busy = conn.execute(
                 "SELECT claimed_by FROM job WHERE done_at IS NULL AND claimed_by = ANY(%s) ORDER BY claim_until DESC",
                 (list(alive),),
@@ -171,7 +169,7 @@ def controls(lab: Lab) -> APIRouter:
     @router.post("/cases/{case_id}/edit")
     def edit(case_id: int):
         """Quietly change one harmed person's record, or put it back."""
-        with psycopg.connect(DEMO_URL) as conn:
+        with psycopg.connect(lab.database_url) as conn:
             if lab.edited:
                 conn.execute("UPDATE capsule SET answer = %s WHERE seq = %s", lab.edited[::-1])
                 lab.edited = None
@@ -188,7 +186,7 @@ def controls(lab: Lab) -> APIRouter:
     def verify(case_id: int):
         """Run the Go verifier, as an auditor would, with the checkpoint saved before the case opened."""
         vault = Vault(secret("RECOURSE_OPERATOR_TOKEN"))
-        with psycopg.connect(DEMO_URL) as conn, tempfile.TemporaryDirectory() as folder:
+        with psycopg.connect(lab.database_url) as conn, tempfile.TemporaryDirectory() as folder:
             try:
                 files = {
                     "log.pub": vault.log_public_key(),
@@ -211,7 +209,7 @@ def controls(lab: Lab) -> APIRouter:
 
 
 @contextmanager
-def ready(path: str, port: int = PORT, desk_delay: float = 0.05):
+def ready(path: str, port: int = PORT, desk_delay: float = 0.05, name: str = "recourse_demo"):
     """The app and its lab, with everything started except the web server."""
     training, held_out = split(path)
     rng = random.Random(USUAL.seed)  # the same applications as in the scored runs
@@ -221,17 +219,17 @@ def ready(path: str, port: int = PORT, desk_delay: float = 0.05):
     ]
     with (
         tempfile.TemporaryDirectory() as folder,
-        empty_database("recourse_demo") as conn,
-        empty_database("recourse_demo_desk") as desk_conn,
+        empty_database(name) as conn,
+        empty_database(f"{name}_desk") as desk_conn,
     ):
         verifier = Path(folder, "verifier")
         subprocess.run(["go", "build", "-C", Path(__file__).parent.with_name("verifier"), "-o", verifier, "."], check=True)
         schema.create(conn)
         desk_conn.execute(desk.SCHEMA)
-        app = create_app(DEMO_URL, model.save(conn, train(training)), CUTOFF, saved_reply)
-        env = {"DESK_DATABASE_URL": DESK_URL, "DESK_DELAY_SECONDS": str(desk_delay)}
+        app = create_app(f"{SERVER}/{name}", model.save(conn, train(training)), CUTOFF, saved_reply)
+        env = {"DESK_DATABASE_URL": f"{SERVER}/{name}_desk", "DESK_DELAY_SECONDS": str(desk_delay)}
         with serving("faultlab.desk:app", **env) as client:
-            lab = Lab(f"http://127.0.0.1:{port}", str(client.base_url), verifier, requests)
+            lab = Lab(f"{SERVER}/{name}", f"http://127.0.0.1:{port}", str(client.base_url), verifier, requests)
             app.include_router(controls(lab))
             console.serve_pages(app)
             lab.start_workers()

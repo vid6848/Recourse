@@ -26,7 +26,7 @@ def web(monkeypatch):
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
-    with demo.ready(str(DATA), port, desk_delay=0.01) as (app, _):
+    with demo.ready(str(DATA), port, desk_delay=0.01, name="recourse_demo_test") as (app, _):
         server = uvicorn.Server(uvicorn.Config(app, port=port, log_level="warning"))
         thread = threading.Thread(target=server.run)
         thread.start()
