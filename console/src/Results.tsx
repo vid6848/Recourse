@@ -42,7 +42,7 @@ const cheating = {
   rows: [
     ["One value, hash or entry in a real evidence file", "449 of 449"],
     ["One column of a decision in the database", "9 of 9"],
-    ["A case that broke a rule, signed with the real key", "23 of 23"],
+    ["A case that broke a rule, signed with the real key", "29 of 29"],
     ["A record and its log entry, with the log signed again", "Only with an earlier checkpoint"],
   ],
 };

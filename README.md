@@ -200,7 +200,7 @@ Two workers repaired a case of 581 people while a script killed them at random w
 |---|---|
 | One value, hash or entry in a real file: edited, removed, repeated or moved | 449 of 449 |
 | One column of a decision in the database, before export | 9 of 9 |
-| A case that broke a rule, in a log signed with the real key | 23 of 23 |
+| A case that broke a rule, in a log signed with the real key | 29 of 29 |
 | A record and its log entry, with the log signed again | Only when given an earlier checkpoint |
 
 Someone who controls the database and the vault could rewrite the log and sign it again. Only a checkpoint saved earlier exposes that. Checkpoints are published by hand in [recourse-checkpoints](https://github.com/vid6848/recourse-checkpoints).
@@ -220,7 +220,7 @@ I found no public tool that covers the whole path from fault to verified repair,
 - Only loan decisions are built, and only decisions recorded by Recourse can be recalled.
 - There is no login. Approvers type their own names.
 - It is set up for one computer. The vault's unlock key sits in `.env`, and the connection to the vault is not encrypted.
-- Two different fault files can cover the same people, and each case would then send its own remedy.
+- When two cases cover the same decision, only the first one approved repairs it. The other case's evidence file names the first, but the verifier does not open that case, so ask for its file too.
 - "Correct" means what the clean system would have decided, which may still be unfair.
 - Decisions that influence later decisions are not followed.
 - This is a research project and is not legal or compliance advice.
