@@ -6,7 +6,7 @@ When a company finds out its AI was wrong, rolling back the model fixes tomorrow
 
 > **Status: early build.** Recording decisions, replaying them, finding who a known fault harmed, sending approved remedies to a simulated bank, proving it afterwards and suggesting what broke all work ([results](#results-so-far), [try it](#run-it)). A web console covers the whole recall. There is no login yet. Numbers marked *target* are goals.
 
-![The homepage: "Recall bad AI decisions" over a photograph of people queuing in the rain, beside a finished recall in which 409 of 1,053 people had been refused by mistake](docs/home.jpg)
+![The homepage: "Recall bad AI decisions" over a photograph of fog in a green valley, beside a finished recall in which 409 of 1,053 people had been refused by mistake](docs/home.jpg)
 
 ## Why this matters
 
@@ -109,7 +109,7 @@ Faults that overlap go in one file, as `kind: combined` with a list of `faults`.
 
 **Evidence file.** One file per closed case holds the fault, each decision's number and ring, the approvals, the remedies sent and a proof that each entry is in the signed log. It names the approvers and holds no application IDs or inputs. The verifier is written in Go, shares no code with the system it checks, and recounts the rings itself.
 
-**Console.** The investigation page puts the AI's answer beside the rules' answer for each alarm, and warns when they disagree. The case page draws each exposed person and sorts them by what the replay found. The wrongly refused stand in copper and turn green as their repairs are sent. If an alarm has two causes to choose from, or the AI calls it intended, nothing is chosen in advance. Leaving a suspected fault alone needs a reason, which goes into the signed log. Below are the approvals, the repairs being sent and the evidence. It answers this computer only and refuses changes requested by other websites.
+**Console.** The investigation page puts the AI's answer beside the rules' answer for each alarm, and warns when they disagree. The case page draws each exposed person and sorts them by what the replay found. The wrongly refused stand in red and turn green as their repairs are sent. If an alarm has two causes to choose from, or the AI calls it intended, nothing is chosen in advance. Leaving a suspected fault alone needs a reason, which goes into the signed log. Below are the approvals, the repairs being sent and the evidence. It answers this computer only and refuses changes requested by other websites.
 
 ![One closed case: all 409 people who were wrongly turned down now shown in green](docs/console.jpg)
 
