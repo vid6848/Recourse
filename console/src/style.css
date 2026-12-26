@@ -68,7 +68,7 @@ a { color: inherit; text-underline-offset: 0.2em; text-decoration-color: var(--c
   box-shadow: inset 0 1px 0 var(--shine), inset 0 0 0 1px var(--line), 0 1.5rem 3rem var(--shade);
 }
 .glass[style] { background: var(--pane); }
-.dock.glass { background: var(--pane-frosted); }
+.bar.glass, .dock.glass { background: var(--pane-frosted); }
 .lens { position: absolute; width: 0; height: 0; }
 
 /* Controls */
