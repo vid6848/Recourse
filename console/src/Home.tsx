@@ -1,13 +1,13 @@
 import {
-  ArrowsClockwiseIcon, BankIcon, BellRingingIcon, BriefcaseIcon, FingerprintIcon, FirstAidKitIcon, GaugeIcon, GraduationCapIcon, HandCoinsIcon, PlugsIcon, SealCheckIcon, UsersIcon,
+  ArrowsClockwiseIcon, BankIcon, BellRingingIcon, BriefcaseIcon, FingerprintIcon, FirstAidKitIcon, GaugeIcon, GraduationCapIcon, HandCoinsIcon, PlugsIcon, UsersIcon,
 } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ANSWERS } from "./answers.ts";
 import { Crowd } from "./Crowd.tsx";
 import { Glass } from "./Glass.tsx";
 import { NewHampshire, Vermont } from "./Houses.tsx";
+import { Letters } from "./Letters.tsx";
 import type { Area, Scene } from "./stage.ts";
-import { Valley } from "./Valley.tsx";
 import { number } from "./words.ts";
 
 // What the AI would have said with the right incomes: the wrongly refused approved, the mistaken approval refused.
@@ -221,7 +221,7 @@ export function Home() {
   return (
     <main className="home">
       <section className="hero">
-        <Valley />
+        <Letters />
         <div className="hero-text">
           <h1>Recall bad AI decisions</h1>
           <p className="lead">When a car has a fault, its maker calls it back. Recourse does that for AI. It finds everyone a fault hurt, corrects each case and proves it.</p>
@@ -230,16 +230,8 @@ export function Home() {
             <button onClick={() => document.getElementById("how")!.scrollIntoView({ behavior: "smooth" })}>See how it works</button>
           </div>
         </div>
-        <Glass as="aside" className="finished" bezel={26} strength={80} frost={7} aria-label="A finished recall from the demo">
-          <h2>A finished recall, from the demo</h2>
-          <dl>
-            <div><dt>Fault</dt><dd>Monthly income sent as yearly</dd></div>
-            <div><dt>Decisions replayed</dt><dd>1,053</dd></div>
-            <div className="hurt"><dt>Refused by mistake</dt><dd>409</dd></div>
-            <div><dt>Approved by</dt><dd>2 people</dd></div>
-            <div><dt>Offers to reconsider sent</dt><dd>409</dd></div>
-          </dl>
-          <p><SealCheckIcon weight="fill" /> Evidence accepted by a separate program</p>
+        <Glass className="caught" bezel={18} strength={60} frost={6}>
+          <p><b>409</b> of 1,053 people in our demo were refused by mistake</p>
         </Glass>
       </section>
 
@@ -295,10 +287,6 @@ export function Home() {
           <p className="lead">Break the income feed, find who it hurt, approve the repairs, then try to cheat the record.</p>
           <a className="button primary" href="#/console">Open the console</a>
           <p className="quiet">The applications are real public records with no names. The bank, its AI and the fault are simulated. Recourse is an early build with no login yet.</p>
-          <p className="quiet">
-            Photograph: <a href="https://commons.wikimedia.org/wiki/File:Blassenstein_Erlauftal_mit_Nebel_02_Panorama.JPG">fog in the Erlauf valley, Austria</a> by Uoaei1,{" "}
-            <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>, with the fog and clouds set in motion.
-          </p>
         </div>
       </section>
     </main>
