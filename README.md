@@ -12,12 +12,13 @@ When a company finds out its AI was wrong, rolling back the model fixes tomorrow
 
 | Test | Result |
 |---|---|
-| Harmed people found, in a state and year the model never saw | **623 of 623**, nobody wrongly flagged |
+| Blind test: harmed people repaired when nobody said what broke, average of 149 runs in 8 new states | **70%** (95% interval 62% to 77%). It was 93% for the kinds of fault Recourse has a repair for, and 3% for the others |
+| Harmed people found when Recourse was told the fault | **623 of 623**, nobody wrongly flagged |
 | Repairs lost or doubled while workers were killed 48 times | **0 of 4,648** |
 | Edits to an evidence file caught | **449 of 449** |
 | Causes named correctly by the AI | **29 of 33**. Fixed rules got 27, blaming the latest change got 18 |
 
-The faults were planted in real US mortgage applications, and the bank is simulated. [Results](#results) gives the conditions and the misses.
+The faults were planted in real US mortgage applications, and the bank is simulated. The people in the second row had four known faults and one pair whose cause the rules worked out. [Results](#results) gives the conditions and the misses.
 
 ## Why this matters
 
@@ -142,7 +143,26 @@ Two copies of a simulated bank process the same applications. One is clean and o
 
 The loan model learned from half of the Vermont 2023 data, and Vermont was used for building. The tables below are from New Hampshire 2024, which the model never saw. Fault sizes, dates and supplier share were fixed before the first run.
 
-### Finding who was harmed
+### The blind test
+
+Recourse got only its own records, with a random fault hidden in them. It had to notice, name the cause, find the people and send the repairs. There were 200 runs of 4,000 applications in eight states it had never seen, with random kinds, sizes, dates and suppliers. [The rules](docs/blind-test.md) were pushed before the first run, and nothing was changed afterwards. [Every run](docs/blind-results.json) is published.
+
+| Runs that harmed someone | Noticed | Right cause, nothing else blamed | Harmed people repaired, average run | Everyone repaired, nobody wrongly |
+|---|---|---|---|---|
+| **All 149** | 95% (91 to 98) | 65% (57 to 72) | **70% (62 to 77)** | **55% (47 to 63)** |
+| One fault with a known repair, 78 | 100% (95 to 100) | 91% (83 to 96) | 93% (86 to 98) | 77% (66 to 85) |
+| Two of those at once, 32 | 100% (89 to 100) | 81% (65 to 91) | 94% (84 to 99) | 69% (51 to 82) |
+| A fault that no fault file can describe, 39 | 82% (67 to 91) | 0% | 3% (0 to 9) | 0% (0 to 9) |
+
+The brackets are 95% intervals. The other 51 runs harmed nobody.
+
+- **Faults outside its list are the main weakness.** A missing, capped, shifted or stuck value was usually noticed, but Recourse has no way to describe it, so a person must take over. It missed the one run where the debt ratio went missing, because the monitor does not watch that field.
+- **A real change in applicants fooled it.** All 10 such runs raised an alarm, and in 6 the rules "corrected" healthy data and offered a new decision to 51 people who were never harmed. Here a person would have to say no. The other 22 runs with nothing wrong raised no alarm.
+- **Even with faults it knows, 28 of 110 runs were imperfect.** In 12 of them it missed at most one person. In 5 it repaired nobody.
+- In all, 71 people in 16 runs were offered a new decision without being harmed. Recourse did not crash in any run.
+- Only the rules were used. The AI investigator has not taken this test.
+
+### Finding who was harmed when the fault is known
 
 | Fault | Exposed | Touched | Changed | Harmed | Found | Flagged correctly | Reruns avoided |
 |---|---|---|---|---|---|---|---|
@@ -200,7 +220,7 @@ Two workers repaired a case of 581 people while a script killed them at random w
 |---|---|
 | One value, hash or entry in a real file: edited, removed, repeated or moved | 449 of 449 |
 | One column of a decision in the database, before export | 9 of 9 |
-| A case that broke a rule, in a log signed with the real key | 23 of 23 |
+| A case that broke a rule, in a log signed with the real key | 29 of 29 |
 | A record and its log entry, with the log signed again | Only when given an earlier checkpoint |
 
 Someone who controls the database and the vault could rewrite the log and sign it again. Only a checkpoint saved earlier exposes that. Checkpoints are published by hand in [recourse-checkpoints](https://github.com/vid6848/recourse-checkpoints).
@@ -220,7 +240,7 @@ I found no public tool that covers the whole path from fault to verified repair,
 - Only loan decisions are built, and only decisions recorded by Recourse can be recalled.
 - There is no login. Approvers type their own names.
 - It is set up for one computer. The vault's unlock key sits in `.env`, and the connection to the vault is not encrypted.
-- Two different fault files can cover the same people, and each case would then send its own remedy.
+- When two cases cover the same decision, only the first one approved repairs it. The other case's evidence file names the first, but the verifier does not open that case, so ask for its file too.
 - "Correct" means what the clean system would have decided, which may still be unfair.
 - Decisions that influence later decisions are not followed.
 - This is a research project and is not legal or compliance advice.

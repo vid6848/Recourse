@@ -35,6 +35,7 @@ export type Case = {
   rings: Rings;
   reasons: Record<string, number>;
   remedies: { action: "reconsider" | "specialist"; owed: number; sent: number }[];
+  elsewhere: { case: number; count: number }[];
   approved_by: string[];
   approvals_needed: number;
   list: string;
