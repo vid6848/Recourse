@@ -8,6 +8,7 @@ import json
 import os
 import random
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -240,6 +241,8 @@ def ready(path: str, port: int = PORT, desk_delay: float = 0.05, name: str = "re
 
 
 def main():
+    for ending in (signal.SIGTERM, signal.SIGHUP):  # also when the terminal is closed, stop the workers
+        signal.signal(ending, lambda *_: sys.exit())
     with ready(sys.argv[1]) as (app, _):
         print(f"Open http://127.0.0.1:{PORT}")
         uvicorn.run(app, port=PORT, log_level="warning")
