@@ -7,7 +7,7 @@ const GROUPS: Record<Label["group"], (count: number) => string> = {
   same: (count) => `${number(count)} get the same answer`,
   lucky: (count) => `${number(count)} approved by mistake, left alone`,
   unclear: (count) => `${number(count)} need a person to look`,
-  harmed: (count) => `${number(count)} wrongly denied`,
+  harmed: (count) => `${number(count)} refused by mistake`,
 };
 
 /** `codes` holds one letter for each person, as in answers.ts. Two more: "?" cannot be judged, "N" not replayed yet. */
@@ -35,7 +35,7 @@ export function Crowd({ codes, scene, area, repaired = Infinity, lens = false, l
             if (!element) return;
             element.style.width = element.style.height = `${radius * 2}px`;
             element.style.transform = `translate(${x - radius}px, ${y - radius}px)`;
-            count.current!.textContent = `${harmed} wrongly denied here`;
+            count.current!.textContent = `${harmed} refused by mistake`;
           }
         : undefined,
     });

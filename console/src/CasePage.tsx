@@ -1,3 +1,4 @@
+import { CheckCircleIcon, HourglassIcon, PaperPlaneTiltIcon, PlugsIcon, SealCheckIcon, SealWarningIcon, UserCheckIcon, UserIcon } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
 import { type Case, type Demo, type Job, post, useAction, useLive } from "./api.ts";
 import { Glass } from "./Glass.tsx";
@@ -52,8 +53,8 @@ function Approve({ one, reload }: { one: Case; reload: () => Promise<void> }) {
         ))}
       </ul>
       <ol className="seats">
-        {one.approved_by.map((name) => <li key={name} className="taken">{name}</li>)}
-        {Array.from({ length: missing }, (_, index) => <li key={index}>Waiting for {index || one.approved_by.length ? "a second person" : "a first person"}</li>)}
+        {one.approved_by.map((name) => <li key={name} className="taken"><UserCheckIcon /> {name}</li>)}
+        {Array.from({ length: missing }, (_, index) => <li key={index}><UserIcon /> Waiting for {index || one.approved_by.length ? "a second person" : "a first person"}</li>)}
       </ol>
       {ready && missing > 0 && one.remedies.length > 0 && (
         <form onSubmit={(event) => { event.preventDefault(); void approve(); }}>
@@ -79,6 +80,8 @@ function state(job: Job, alive: string[] | undefined) {
   return job.claim_ended || (alive && !alive.includes(job.worker)) ? "lost" : "working";
 }
 
+const STATE = { done: <CheckCircleIcon />, waiting: <HourglassIcon />, lost: <PlugsIcon />, working: <PaperPlaneTiltIcon /> };
+
 function Batches({ jobs, demo }: { jobs: Job[]; demo: Demo | null }) {
   const states = jobs.map((job) => state(job, demo?.workers));
   const working = jobs.filter((_, index) => states[index] === "working");
@@ -86,7 +89,7 @@ function Batches({ jobs, demo }: { jobs: Job[]; demo: Demo | null }) {
   return (
     <>
       <ol className="batches" aria-label="Batches of repairs">
-        {states.map((each, index) => <li key={jobs[index].first} className={each}><span>{each}</span></li>)}
+        {states.map((each, index) => <li key={jobs[index].first} className={each}>{STATE[each]}<span>{each}</span></li>)}
       </ol>
       <p aria-live="polite">
         {lost.length > 0
@@ -138,7 +141,7 @@ function Proof({ one, demo }: { one: Case; demo: Demo | null }) {
           {demo.edited && <p>Decision {number(demo.edited)} now says approved. It really said denied.</p>}
           {result && (
             <div className={result.accepted ? "accepted" : "rejected"} role="status">
-              <strong>{result.accepted ? "Accepted" : "Rejected"}</strong>
+              <strong>{result.accepted ? <SealCheckIcon /> : <SealWarningIcon />} {result.accepted ? "Accepted" : "Rejected"}</strong>
               <pre>{result.said}</pre>
             </div>
           )}

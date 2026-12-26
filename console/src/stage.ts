@@ -30,6 +30,7 @@ const SHAPES = 4;
 const TALL = 96; // pixels in one drawing of a person, before the screen's own scale
 const GAP = 4; // empty pixels between drawings, so that neighbours do not bleed in
 const WIDE = 0.62; // width of a person, as a share of their height
+const PAPER = "oklch(0.97 0.025 150)"; // inside the lens
 const GREY = ["oklch(0.8 0.004 265)", "oklch(0.72 0.006 265)"];
 
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -228,6 +229,11 @@ export class Stage {
           person.toColour = answer;
       }
       if (jump || still.matches) this.land(person);
+      if (jump && !still.matches && this.scene === "crowd") { // on arrival they walk in from both sides
+        person.x += person.toX < this.width / 2 ? -this.width * 0.3 : this.width * 0.3;
+        person.alpha = 0;
+        person.wait = 0.3 + Math.abs(person.toX / this.width - 0.5) + (person.phase % 0.5);
+      }
     }
     this.options.onLabels?.(labels);
     this.wake();
@@ -330,6 +336,7 @@ export class Stage {
       : { x: this.width * (0.5 + 0.34 * Math.sin(turn * 0.31)), y: area.y + area.height * (0.52 + 0.2 * Math.sin(turn * 0.47)) };
     const ease = !this.lens.radius || still.matches ? 1 : 1 - Math.exp(-seconds * (inside ? 14 : 2.2));
     to.x = Math.min(Math.max(to.x, 90), this.width - 90); // keeps the count beside it readable
+    to.y = Math.min(to.y, this.height - radius - 90); // and the lens above the caption
     this.lens.x += (to.x - this.lens.x) * ease;
     this.lens.y += (to.y - this.lens.y) * ease;
     this.lens.radius = radius;
@@ -363,7 +370,7 @@ export class Stage {
       context.beginPath();
       context.arc(cx, cy, radius, 0, 7);
       context.clip();
-      context.fillStyle = "white";
+      context.fillStyle = PAPER;
       context.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
       for (const person of ordered) {
         const [dx, dy] = [person.x - cx, person.y - person.size / 2 - cy];

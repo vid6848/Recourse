@@ -1,3 +1,4 @@
+import { NotePencilIcon, RobotIcon, RulerIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { type Alarm, type Demo, type Fault, type Investigation as Found, post, useAction } from "./api.ts";
 import { cause, fix, noticed, number, percent, reason, when } from "./words.ts";
@@ -74,7 +75,7 @@ function AlarmReport({ alarm, found, saved }: { alarm: Alarm; found: Found; save
 
       <div className="opinions">
         <section className="sheet">
-          <h3>What the AI thinks</h3>
+          <h3><RobotIcon /> What the AI thinks</h3>
           {suggested ? (
             <p className="verdict">{cause(suggested)} {fix(suggested)}</p>
           ) : alarm.ai_intended ? (
@@ -94,7 +95,7 @@ function AlarmReport({ alarm, found, saved }: { alarm: Alarm; found: Found; save
           )}
         </section>
         <section className="sheet">
-          <h3>What the rules found</h3>
+          <h3><RulerIcon /> What the rules found</h3>
           {ruled ? (
             <>
               <p className="verdict">{cause(ruled)} {fix(ruled)}</p>
@@ -111,7 +112,7 @@ function AlarmReport({ alarm, found, saved }: { alarm: Alarm; found: Found; save
       </div>
 
       <section className="notes sheet">
-        <h3>What the bank wrote down</h3>
+        <h3><NotePencilIcon /> What the bank wrote down</h3>
         <ol>
           {found.notes.map(({ at, note }, index) => (
             <li key={at + note} className={said?.note === index + 1 ? "cited" : ""}>

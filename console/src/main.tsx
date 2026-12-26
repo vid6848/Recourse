@@ -1,5 +1,7 @@
-import "@fontsource-variable/rethink-sans";
+import "@fontsource/special-gothic-expanded-one";
+import "@fontsource-variable/special-gothic";
 import "./style.css";
+import { IconContext } from "@phosphor-icons/react";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Demo, type Investigation as Found, post, useAction, useLive } from "./api.ts";
@@ -54,4 +56,6 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+createRoot(document.getElementById("root")!).render(
+  <StrictMode><IconContext.Provider value={{ size: "1em", weight: "duotone", "aria-hidden": true }}><App /></IconContext.Provider></StrictMode>,
+);
