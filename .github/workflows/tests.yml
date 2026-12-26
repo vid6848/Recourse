@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main, ready-to-share]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
