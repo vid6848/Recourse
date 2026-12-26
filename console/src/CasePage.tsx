@@ -1,6 +1,6 @@
 import { CheckCircleIcon, HourglassIcon, PaperPlaneTiltIcon, PlugsIcon, SealCheckIcon, SealWarningIcon, UserCheckIcon, UserIcon } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
-import { type Case, type Demo, type Job, parts, post, useAction, useLive } from "./api.ts";
+import { type Case, type Demo, type Job, parts, post, RECORDED, useAction, useLive } from "./api.ts";
 import { Glass } from "./Glass.tsx";
 import { Crowd } from "./Crowd.tsx";
 import type { Area } from "./stage.ts";
@@ -93,7 +93,7 @@ function Batches({ jobs, demo }: { jobs: Job[]; demo: Demo | null }) {
       </ol>
       <p aria-live="polite">
         {lost.length > 0
-          ? `${lost.map((job) => job.worker).join(" and ")} died in the middle of a batch. Another worker takes it over in a few seconds.`
+          ? `${lost.map((job) => job.worker).join(" and ")} died in the middle of a batch. Another worker takes it over in a few seconds.${RECORDED ? " This crash was recorded in a second run, so the count may have jumped." : ""}`
           : working.length
             ? `${working.map((job) => job.worker).join(" and ")} ${working.length === 1 ? "is" : "are"} sending.`
             : states.every((each) => each === "done")
@@ -129,9 +129,10 @@ function Proof({ one, demo }: { one: Case; demo: Demo | null }) {
       <h2>Proof that anyone can check</h2>
       <p>The evidence file names the approvers but nobody who applied. A separate program recounts it and checks each entry against the signed log.</p>
       <p className="row">
-        <a className="button" href={`/v1/cases/${one.id}/evidence`} download={`evidence-${one.id}.json`}>Download the evidence</a>
-        <a className="button" href="/v1/log/key" download="log.pub">Download the public key</a>
+        <a className="button" href={RECORDED ? `evidence-${one.id}.json` : `/v1/cases/${one.id}/evidence`} download={`evidence-${one.id}.json`}>Download the evidence</a>
+        <a className="button" href={RECORDED ? "log.pub" : "/v1/log/key"} download="log.pub">Download the public key</a>
       </p>
+      {RECORDED && <p className="quiet">The file is the untouched one from the recorded run, so it names that run's approvers and not you.</p>}
       {demo ? (
         <div className="sheet check">
           <div className="row">
@@ -146,7 +147,7 @@ function Proof({ one, demo }: { one: Case; demo: Demo | null }) {
             </div>
           )}
           {(verifying.error ?? editing.error) && <p className="failed" role="alert">{verifying.error ?? editing.error}</p>}
-          <p className="quiet">The demo runs the verifier for you. A real auditor runs it on their own computer, with a key and a checkpoint they saved earlier.</p>
+          <p className="quiet">{RECORDED ? "These are the verifier's real answers from the recorded run." : "The demo runs the verifier for you."} A real auditor runs it on their own computer, with a key and a checkpoint they saved earlier.</p>
         </div>
       ) : (
         <p>Then run <code>./check -key log.pub evidence-{one.id}.json</code> on another computer.</p>
