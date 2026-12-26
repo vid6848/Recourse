@@ -71,26 +71,27 @@ export function Results() {
     <main className="results">
       <section className="opening">
         <h1>What it got right, and what it missed</h1>
-        <p className="lead">Faults were hidden in real mortgage applications on purpose. Recourse then had to find them.</p>
+        <p className="lead">We hid faults in real mortgage applications on purpose, so we knew the right answers. Then Recourse had to find them.</p>
       </section>
       <section className="sheet">
-        <h2>Finding who was harmed</h2>
+        <h2>With one fault, every harmed person found and nobody wrongly flagged</h2>
         <Table {...recall} label="Finding who was harmed" />
         <p>7,000 applications from New Hampshire in 2024, which the model never saw. These scores assume the right fault was given. With a start date set too early, a Vermont recall wrongly flagged 3 people.</p>
+        <p>When two faults hit the same person, some people are missed, because Recourse repairs one fault at a time. It found 271 of 291 harmed people in New Hampshire and 688 of 736 in Vermont.</p>
       </section>
       <section className="sheet">
-        <h2>Finding the cause</h2>
+        <h2>The AI named the right cause 29 times out of 33</h2>
         <Table {...causes} label="Finding the cause" />
         <p>Runs right out of 3, on the same New Hampshire applications. The AI beat blaming the latest change. Its lead over the rules is two runs, too small to call it better.</p>
         <p>All four of its misses were real faults that it called intended. That is why the investigation page shows the rules' answer beside it.</p>
       </section>
       <section className="sheet">
-        <h2>Surviving crashes</h2>
+        <h2>48 crashes, and no repair lost or doubled</h2>
         <Table {...crashes} label="Surviving crashes" />
         <p>A Vermont case of 581 people, repaired again and again while a script killed workers at random. After a crash, Recourse may send a repair twice. The bank has to ignore a key it has already seen.</p>
       </section>
       <section className="sheet">
-        <h2>Catching edits</h2>
+        <h2>All 449 edits to an evidence file were caught</h2>
         <Table {...cheating} label="Catching edits" />
         <p>Tried on small test cases. Someone who controls the database and the vault could rewrite the log and sign it again. Only a checkpoint saved earlier exposes that.</p>
       </section>

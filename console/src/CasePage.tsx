@@ -1,15 +1,26 @@
-import { useState } from "react";
+import { CheckCircleIcon, HourglassIcon, PaperPlaneTiltIcon, PlugsIcon, SealCheckIcon, SealWarningIcon, UserCheckIcon, UserIcon } from "@phosphor-icons/react";
+import { useMemo, useState } from "react";
 import { type Case, type Demo, type Job, post, useAction, useLive } from "./api.ts";
 import { Glass } from "./Glass.tsx";
-import { Orb, type RingName } from "./Orb.tsx";
+import { Crowd } from "./Crowd.tsx";
+import type { Area } from "./stage.ts";
 import { cause, fix, number, people, when } from "./words.ts";
 
-const MEANING: [RingName, string][] = [
+const MEANING: ["exposed" | "touched" | "changed" | "harmed", string][] = [
   ["exposed", "decided while the fault was live"],
   ["touched", "had inputs or settings that really differed"],
   ["changed", "get a different answer when replayed"],
   ["harmed", "were turned down and should not have been"],
 ];
+
+/** One letter for each person, as Crowd.tsx expects. */
+function codes({ exposed, replayed, rings }: Case) {
+  const unclear = rings["cannot tell"];
+  return "H".repeat(rings.harmed) + "C".repeat(rings.changed - rings.harmed) + "?".repeat(unclear)
+    + "T".repeat(replayed - rings.changed - unclear) + "N".repeat(exposed - replayed);
+}
+
+const area = (width: number, height: number): Area => ({ x: 8, y: height * 0.12, width: width - 16, height: height * 0.8 });
 
 const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
 
@@ -42,8 +53,8 @@ function Approve({ one, reload }: { one: Case; reload: () => Promise<void> }) {
         ))}
       </ul>
       <ol className="seats">
-        {one.approved_by.map((name) => <li key={name} className="taken">{name}</li>)}
-        {Array.from({ length: missing }, (_, index) => <li key={index}>Waiting for {index || one.approved_by.length ? "a second person" : "a first person"}</li>)}
+        {one.approved_by.map((name) => <li key={name} className="taken"><UserCheckIcon /> {name}</li>)}
+        {Array.from({ length: missing }, (_, index) => <li key={index}><UserIcon /> Waiting for {index || one.approved_by.length ? "a second person" : "a first person"}</li>)}
       </ol>
       {ready && missing > 0 && one.remedies.length > 0 && (
         <form onSubmit={(event) => { event.preventDefault(); void approve(); }}>
@@ -69,6 +80,8 @@ function state(job: Job, alive: string[] | undefined) {
   return job.claim_ended || (alive && !alive.includes(job.worker)) ? "lost" : "working";
 }
 
+const STATE = { done: <CheckCircleIcon />, waiting: <HourglassIcon />, lost: <PlugsIcon />, working: <PaperPlaneTiltIcon /> };
+
 function Batches({ jobs, demo }: { jobs: Job[]; demo: Demo | null }) {
   const states = jobs.map((job) => state(job, demo?.workers));
   const working = jobs.filter((_, index) => states[index] === "working");
@@ -76,7 +89,7 @@ function Batches({ jobs, demo }: { jobs: Job[]; demo: Demo | null }) {
   return (
     <>
       <ol className="batches" aria-label="Batches of repairs">
-        {states.map((each, index) => <li key={jobs[index].first} className={each}><span>{each}</span></li>)}
+        {states.map((each, index) => <li key={jobs[index].first} className={each}>{STATE[each]}<span>{each}</span></li>)}
       </ol>
       <p aria-live="polite">
         {lost.length > 0
@@ -128,7 +141,7 @@ function Proof({ one, demo }: { one: Case; demo: Demo | null }) {
           {demo.edited && <p>Decision {number(demo.edited)} now says approved. It really said denied.</p>}
           {result && (
             <div className={result.accepted ? "accepted" : "rejected"} role="status">
-              <strong>{result.accepted ? "Accepted" : "Rejected"}</strong>
+              <strong>{result.accepted ? <SealCheckIcon /> : <SealWarningIcon />} {result.accepted ? "Accepted" : "Rejected"}</strong>
               <pre>{result.said}</pre>
             </div>
           )}
@@ -144,14 +157,14 @@ function Proof({ one, demo }: { one: Case; demo: Demo | null }) {
 
 export function CasePage({ id, demo }: { id: string; demo: Demo | null }) {
   const { data: one, error, reload } = useLive<Case>(`/v1/cases/${id}`);
-  const [focus, setFocus] = useState<RingName | null>(null);
+  const crowd = useMemo(() => (one ? codes(one) : ""), [one]);
 
   if (!one) {
     return (
       <main className="case-missing">
         <h1>{error ? "This case cannot be shown" : `Opening case ${id}`}</h1>
         {error && <p className="lead">{error.message}</p>}
-        <a className="button" href="#/">Back to the overview</a>
+        <a className="button" href="#/console">Back to the overview</a>
       </main>
     );
   }
@@ -159,19 +172,23 @@ export function CasePage({ id, demo }: { id: string; demo: Demo | null }) {
   const owed = one.remedies.reduce((sum, each) => sum + each.owed, 0);
   const sent = one.remedies.reduce((sum, each) => sum + each.sent, 0);
   const harmed = one.remedies.find(({ action }) => action === "reconsider")?.owed ?? 0;
+  const reconsidered = one.remedies.find(({ action }) => action === "reconsider")?.sent ?? 0;
   const sending = one.jobs.filter(({ kind }) => kind === "send");
   const waiting = one.replayed === one.exposed && owed > 0 && one.approved_by.length < one.approvals_needed;
 
   return (
     <main className="case">
-      <div className="stage"><Orb rings={one.rings} exposed={one.exposed} focus={focus} /></div>
+      <div className="stage">
+        <Crowd codes={crowd} scene={sending.length ? "repaired" : "sorted"} repaired={reconsidered} area={area}
+          label={sending.length ? `${number(reconsidered)} of ${people(harmed)} contacted` : `${number(one.exposed)} people sorted by what the replay found`} />
+      </div>
       <div className="chapters">
         <section className="chapter find">
           <h1>{headline(one, harmed)}</h1>
           <p className="lead">{cause(one.fault)} {fix(one.fault)}</p>
           <dl className="legend">
             {MEANING.map(([name, meaning]) => (
-              <div key={name} className={`of-${name}`} onPointerEnter={() => setFocus(name)} onPointerLeave={() => setFocus(null)}>
+              <div key={name} className={`of-${name}`}>
                 <dt>{number(name === "exposed" ? one.exposed : one.rings[name])}</dt>
                 <dd>{meaning}</dd>
               </div>

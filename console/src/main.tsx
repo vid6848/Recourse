@@ -1,17 +1,18 @@
-import "@fontsource/young-serif";
-import "@fontsource-variable/figtree";
+import "@fontsource-variable/special-gothic/wdth.css";
 import "./style.css";
+import { IconContext } from "@phosphor-icons/react";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Demo, type Investigation as Found, post, useAction, useLive } from "./api.ts";
 import { CasePage } from "./CasePage.tsx";
 import { DemoDock } from "./DemoDock.tsx";
 import { Glass } from "./Glass.tsx";
+import { Home } from "./Home.tsx";
 import { Investigation } from "./Investigation.tsx";
 import { Overview } from "./Overview.tsx";
 import { Results } from "./Results.tsx";
 
-const PAGES = [["#/", "Overview"], ["#/investigation", "Investigation"], ["#/results", "Results"]];
+const PAGES = [["#/", "What it is"], ["#/results", "Results"], ["#/console", "Console"], ["#/investigation", "Investigation"]];
 
 function App() {
   const [hash, setHash] = useState(location.hash || "#/");
@@ -38,7 +39,6 @@ function App() {
   const asked = { demo, checking, problem, check };
   return (
     <>
-      <div className="sky" aria-hidden="true"><i /><i /><i /></div>
       <Glass as="nav" className="bar" aria-label="Pages">
         <a className="wordmark" href="#/">Recourse</a>
         {PAGES.map(([to, name]) => (
@@ -48,10 +48,13 @@ function App() {
       {caseId ? <CasePage key={caseId} id={caseId} demo={demo} />
         : hash === "#/investigation" ? <Investigation found={found} {...asked} />
         : hash === "#/results" ? <Results />
-        : <Overview {...asked} />}
-      {demo && <DemoDock demo={demo} reload={reload} />}
+        : hash === "#/console" ? <Overview {...asked} />
+        : <Home />}
+      {demo && /^#\/(console|investigation|case)/.test(hash) && <DemoDock demo={demo} reload={reload} />}
     </>
   );
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+createRoot(document.getElementById("root")!).render(
+  <StrictMode><IconContext.Provider value={{ size: "1em", weight: "duotone", "aria-hidden": true }}><App /></IconContext.Provider></StrictMode>,
+);
