@@ -64,9 +64,9 @@ def serving(*app: str, **env: str):
         server.wait()
 
 
-def decide(model_sha256: str, cutoff: float, requests: list[dict]) -> dict[str, str]:
+def decide(model_sha256: str, cutoff: float, requests: list[dict], database_url: str = LAB_URL) -> dict[str, str]:
     """Send every request and return the answer for each application."""
-    env = {"RECOURSE_DATABASE_URL": LAB_URL, "RECOURSE_MODEL": model_sha256, "RECOURSE_CUTOFF": str(cutoff)}
+    env = {"RECOURSE_DATABASE_URL": database_url, "RECOURSE_MODEL": model_sha256, "RECOURSE_CUTOFF": str(cutoff)}
     with serving("--factory", "recourse.api:from_env", **env) as api, ThreadPoolExecutor(8) as pool:
         replies = list(pool.map(lambda body: api.post("/v1/decisions", json=body), requests))
     for reply in replies:
