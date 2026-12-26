@@ -1,6 +1,6 @@
 import "@fontsource-variable/special-gothic/wdth.css";
 import "./style.css";
-import { IconContext } from "@phosphor-icons/react";
+import { IconContext, MoonIcon, SunIcon } from "@phosphor-icons/react";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Demo, type Investigation as Found, post, useAction, useLive } from "./api.ts";
@@ -13,6 +13,17 @@ import { Overview } from "./Overview.tsx";
 import { Results } from "./Results.tsx";
 
 const PAGES = [["#/", "What it is"], ["#/results", "Results"], ["#/console", "Console"], ["#/investigation", "Investigation"]];
+
+function ThemeButton() {
+  const [theme, setTheme] = useState(document.documentElement.dataset.theme);
+  const other = theme === "dark" ? "light" : "dark";
+  const change = () => {
+    document.documentElement.dataset.theme = other;
+    localStorage.setItem("theme", other);
+    setTheme(other);
+  };
+  return <button type="button" onClick={change} aria-label={`Use ${other} mode`}>{theme === "dark" ? <SunIcon /> : <MoonIcon />}</button>;
+}
 
 function App() {
   const [hash, setHash] = useState(location.hash || "#/");
@@ -44,6 +55,7 @@ function App() {
         {PAGES.map(([to, name]) => (
           <a key={to} href={to} aria-current={hash === to ? "page" : undefined}>{name}</a>
         ))}
+        <ThemeButton />
       </Glass>
       {caseId ? <CasePage key={caseId} id={caseId} demo={demo} />
         : hash === "#/investigation" ? <Investigation found={found} {...asked} />
