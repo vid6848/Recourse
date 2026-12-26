@@ -13,7 +13,7 @@ from psycopg.rows import dict_row
 
 from recourse import keys, model
 from recourse.correct import correct
-from recourse.fault import Fault, parse
+from recourse.fault import Fault, parse, parts
 from recourse.replay import check
 from recourse.settings import DATABASE_URL, adapter, secret
 from recourse.vault import Vault
@@ -33,8 +33,10 @@ class Result:
 
 EXPOSED = """
 SELECT * FROM capsule
-WHERE decided_at >= %(start)s AND decided_at < %(end)s
-  AND (%(supplier)s::text IS NULL OR supplier = %(supplier)s OR supplier IS NULL)
+WHERE EXISTS (
+    SELECT 1 FROM unnest(%(starts)s::timestamptz[], %(ends)s::timestamptz[], %(suppliers)s::text[]) AS fault (starts, ends, wanted)
+    WHERE decided_at >= starts AND decided_at < ends AND (wanted IS NULL OR supplier = wanted OR supplier IS NULL)
+  )
   AND seq BETWEEN %(first)s AND %(last)s
 ORDER BY seq
 """
@@ -43,9 +45,9 @@ ORDER BY seq
 def scope(fault: Fault, first: int = 0, last: int = 2**62) -> dict:
     """Parameters for EXPOSED, limited to sequence numbers from first to last."""
     return {
-        "start": fault.window.start,
-        "end": fault.window.end,
-        "supplier": fault.where.supplier if fault.where else None,
+        "starts": [part.window.start for part in parts(fault)],
+        "ends": [part.window.end for part in parts(fault)],
+        "suppliers": [part.where and part.where.supplier for part in parts(fault)],
         "first": first,
         "last": last,
     }
@@ -68,14 +70,15 @@ def recall(conn, vault, fault: Fault, adapter, skip: bool = True, case_id=None, 
         def result(ring, **more):
             return Result(capsule["seq"], capsule["application_id"], ring, capsule["answer"], **more)
 
-        if where["supplier"] and capsule["supplier"] is None:
+        live = [part for part in parts(fault) if part.window.start <= capsule["decided_at"] < part.window.end]
+        if capsule["supplier"] is None and any(part.where for part in live):
             return result("cannot tell", reason="supplier not recorded")
         if capsule["code_sha256"] != adapter.CODE_SHA256:
             return result("cannot tell", reason="feature code changed")
         if capsule["inputs"] is None:
             return result("cannot tell", reason="inputs cannot be unlocked")
         try:
-            inputs, models, cutoff = correct(fault, capsule, adapter)
+            inputs, models, cutoff = correct([p for p in live if not p.where or p.where.supplier == capsule["supplier"]], capsule, adapter)
             features = adapter.features(inputs)
         except (KeyError, TypeError, ValueError):
             return result("cannot tell", reason="inputs cannot be corrected")

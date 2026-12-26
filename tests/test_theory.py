@@ -116,7 +116,7 @@ def test_swapped_inputs():
     wrong = found.model_copy(update={"fields": ["loan_amount", "property_value"]})
     assert not test(rows, [], wrong).confirmed
     before, after = rows[900:1400], history()[900:1400]
-    assert all(correct(found, a, adapter)[0] == b["inputs"] for a, b in zip(before, after, strict=True) if a["supplier"] == "B")
+    assert all(correct([found], a, adapter)[0] == b["inputs"] for a, b in zip(before, after, strict=True) if a["supplier"] == "B")
 
 
 def test_rules_alone_find_a_simple_unit_error():

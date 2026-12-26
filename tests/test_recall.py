@@ -5,10 +5,12 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from fastapi.testclient import TestClient
 
 from conftest import OPERATOR, TEST_URL, application, request, reseal
 from recourse import model
-from recourse.fault import parse
+from recourse.api import create_app
+from recourse.fault import build, parse
 from recourse.recall import recall, rings
 from recourse.settings import adapter
 from recourse.train_mortgage import clean_models, train
@@ -117,6 +119,38 @@ def test_a_retrained_model_blames_only_when_all_five_agree(client, conn, model_b
         rings_seen = {r.ring for r in single}
         assert result.ring == (rings_seen.pop() if len(rings_seen) == 1 else "cannot tell")
     assert {r.ring for r in together} >= {"touched", "harmed", "cannot tell"}
+
+
+def test_two_faults_on_one_person_are_repaired_together(client, conn):
+    """Supplier B sends monthly income and then the cutoff is wrong too. Each person's true answer is known."""
+    rng, truth = random.Random(15), {}
+    everyone = [(f"a-{i}", application(rng), rng.choice("AB")) for i in range(300)]
+    for person, inputs, supplier in everyone:
+        truth[person] = client.post("/v1/decisions", json=request(inputs, person, supplier)).json()["answer"]
+    (sha256,) = conn.execute("SELECT DISTINCT model_sha256 FROM capsule").fetchone()
+    live, starts = {}, []
+    with TestClient(create_app(TEST_URL, sha256, cutoff=0.7), base_url="http://127.0.0.1") as strict:
+        for bank, some in ((client, everyone[:100]), (strict, everyone[100:])):
+            starts.append(conn.execute("SELECT clock_timestamp()").fetchone()[0])
+            for person, inputs, supplier in some:
+                if supplier == "B" and inputs["loan_to_value_ratio"]:
+                    inputs = inputs | {"loan_to_value_ratio": inputs["loan_to_value_ratio"] * 1.5}
+                sent = request(inputs, f"live-{person}", supplier)
+                live[person] = bank.post("/v1/decisions", json=sent).json()["answer"]
+    unit = fault("kind: unit_error\nfield: loan_to_value_ratio\nwhere: { supplier: B }\ncorrection: { multiply_by: 0.6666666666666666 }", starts[0])
+    cutoff = fault("kind: wrong_cutoff\ncorrection: { set_cutoff: 0.5 }", starts[1])
+    both = build({"kind": "combined", "faults": [each.model_dump(by_alias=True) for each in (unit, cutoff)]})
+
+    def harmed(each):
+        return {r.application_id.removeprefix("live-") for r in recall(conn, OPERATOR, each, adapter) if r.ring == "harmed"}
+
+    really = {person for person in live if (live[person], truth[person]) == ("denied", "approved")}
+    assert harmed(both) == really
+    assert really - harmed(unit) - harmed(cutoff)  # people that no single repair would find
+    exposed = {r.application_id for r in recall(conn, OPERATOR, both, adapter)}
+    assert exposed == {f"live-{person}" for person, _, supplier in everyone[:100] if supplier == "B"} | {
+        f"live-{person}" for person, *_ in everyone[100:]
+    }
 
 
 def test_command_prints_rings_and_lists_people(decisions, tmp_path):

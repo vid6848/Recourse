@@ -15,7 +15,7 @@ import psycopg
 from psycopg.errors import UniqueViolation
 
 from recourse import jobs, keys, log, model
-from recourse.fault import BadTraining, WrongModel, parse
+from recourse.fault import BadTraining, WrongModel, parse, parts
 from recourse.recall import EXPOSED, nested, scope
 from recourse.settings import DATABASE_URL, secret
 from recourse.vault import Vault
@@ -33,13 +33,14 @@ def person(name: str) -> str:
 
 def open_case(conn, vault: Vault, fault_text: str, proposed_by: str) -> int:
     fault = parse(fault_text)
-    if fault.window.end > datetime.now(timezone.utc):
+    if any(part.window.end > datetime.now(timezone.utc) for part in parts(fault)):
         raise Refused("the fault window has not ended yet, so more decisions could join it")
-    if isinstance(fault, WrongModel):
-        model.load(conn, fault.correction.use_model)
-    if isinstance(fault, BadTraining):
-        for sha256 in fault.correction.use_models:
-            model.load(conn, sha256)
+    for part in parts(fault):
+        if isinstance(part, WrongModel):
+            model.load(conn, part.correction.use_model)
+        if isinstance(part, BadTraining):
+            for sha256 in part.correction.use_models:
+                model.load(conn, sha256)
     try:
         with conn.transaction():
             # Wait for any decision that is being recorded right now. The window has ended, so none can join later.
