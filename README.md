@@ -6,7 +6,7 @@ When a company finds out its AI was wrong, rolling back the model fixes tomorrow
 
 > **Status: early build.** Recording decisions, replaying them, finding who a known fault harmed, sending approved remedies to a simulated bank, proving it afterwards and suggesting what broke all work ([results](#results-so-far), [try it](#run-it)). A web console covers the whole recall. There is no login yet. Numbers marked *target* are goals.
 
-![The homepage: "Recall bad AI decisions" over a photograph of fog in a green valley, beside a finished recall in which 409 of 1,053 people had been refused by mistake](docs/home.jpg)
+![The homepage: "Recall bad AI decisions" beside a moving line of decision letters. One refused by mistake has turned over and now reads "Recalled"](docs/home.jpg)
 
 ## Why this matters
 
