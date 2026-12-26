@@ -20,6 +20,9 @@
   --clear: oklch(0.155 0.018 45 / 0);
   --pane: oklch(0.24 0.03 42 / 0.42);
   --pane-frosted: oklch(0.24 0.03 42 / 0.78);
+  --shade: oklch(0.1 0.02 40 / 0.45);
+  --orchid: oklch(0.72 0.12 350);
+  --ember: oklch(0.72 0.15 30);
   --shine: oklch(0.98 0.03 80 / 0.45);
 
   --settle: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -41,7 +44,7 @@ body {
 h1, h2 { margin: 0; font-family: var(--font-display); font-weight: 400; text-wrap: balance; overflow-wrap: break-word; font-variant-numeric: lining-nums; }
 h1 { font-size: clamp(2.6rem, 5.6vw, 4.75rem); line-height: 1.04; letter-spacing: -0.02em; }
 h2 { font-size: clamp(1.7rem, 3vw, 2.4rem); line-height: 1.15; letter-spacing: -0.01em; }
-h3 { margin: 0; font-size: 1.0625rem; font-weight: 650; }
+h3 { margin: 0; font-size: 1.0625rem; font-weight: 600; }
 p { margin: 0; max-width: 62ch; text-wrap: pretty; }
 a { color: inherit; text-underline-offset: 0.2em; text-decoration-color: var(--coral); }
 .lead { color: var(--oat); font-size: 1.25rem; line-height: 1.5; max-width: 46ch; }
@@ -62,7 +65,7 @@ a { color: inherit; text-underline-offset: 0.2em; text-decoration-color: var(--c
   background: var(--pane-frosted);
   backdrop-filter: blur(18px) saturate(1.4);
   border-radius: 1.75rem;
-  box-shadow: inset 0 1px 0 var(--shine), inset 0 0 0 1px var(--line), 0 1.5rem 3rem oklch(0.1 0.02 40 / 0.45);
+  box-shadow: inset 0 1px 0 var(--shine), inset 0 0 0 1px var(--line), 0 1.5rem 3rem var(--shade);
 }
 .glass[style] { background: var(--pane); }
 .dock.glass { background: var(--pane-frosted); }
@@ -107,14 +110,14 @@ label { font-weight: 600; }
 
 /* Bar and dock */
 .bar { position: sticky; top: 1rem; z-index: 5; display: flex; align-items: center; gap: 0.25rem; width: max-content; max-width: calc(100% - 2rem); margin: 1rem auto 0; padding: 0.4rem; border-radius: 999px; }
-.bar a { padding: 0.55rem 1.05rem; border-radius: 999px; text-decoration: none; font-weight: 550; transition: background-color 160ms; }
+.bar a { padding: 0.55rem 1.05rem; border-radius: 999px; text-decoration: none; font-weight: 500; transition: background-color 160ms; }
 .bar a:hover { background: oklch(from var(--milk) l c h / 0.1); }
 .bar a[aria-current] { background: var(--milk); color: var(--brew); }
 .bar .wordmark { font-family: var(--font-display); font-weight: 400; font-size: 1.2rem; }
 .dock { position: fixed; inset-inline: 0; bottom: 1rem; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 1rem; width: max-content; max-width: calc(100% - 2rem); margin-inline: auto; padding: 0.5rem 0.6rem 0.5rem 1.25rem; font-variant-numeric: tabular-nums; }
 .dock > span { padding-block: 0.6rem; }
 .dock > span:last-child { padding-right: 0.65rem; }
-.dock-name { font-weight: 650; }
+.dock-name { font-weight: 600; }
 
 /* Pages */
 main { width: min(100%, var(--page)); margin-inline: auto; padding: clamp(3rem, 9vh, 6rem) var(--edge) 9rem; }
@@ -140,14 +143,13 @@ tbody th { font-weight: 600; }
 .alarm { display: grid; gap: 2rem; margin-top: 4rem; }
 .alarm header { display: grid; gap: 0.75rem; }
 .opinions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1.25rem; }
-.verdict { font-size: 1.25rem; line-height: 1.4; font-weight: 550; }
-blockquote { margin: 0; padding-left: 1rem; border-left: 3px solid var(--coral); color: var(--oat); }
+.verdict { font-size: 1.25rem; line-height: 1.4; font-weight: 500; }
+blockquote { margin: 0; padding: 1rem 1.15rem; border-radius: 0.8rem; background: var(--brew); color: var(--oat); }
 .warning { max-width: none; padding: 1.1rem 1.35rem; border-radius: 1rem; background: var(--amber); color: var(--brew); }
-.notes { display: grid; gap: 0.75rem; }
 .notes ol { display: grid; gap: 0.35rem; margin: 0; padding-left: 1.4rem; color: var(--oat); }
 .notes .cited { color: var(--milk); }
 .notes .cited span { color: var(--amber); }
-.open-case { display: grid; gap: 0.9rem; max-width: 34rem; }
+.open-case .row { max-width: 34rem; }
 .open-case h3 { font: 400 1.7rem/1.2 var(--font-display); }
 fieldset { display: grid; gap: 0.5rem; margin: 0; padding: 0; border: 0; }
 fieldset label { font-weight: 400; }
@@ -174,8 +176,8 @@ fieldset label { font-weight: 400; }
 .legend div { display: grid; grid-template-columns: 6.5rem 1fr; align-items: baseline; gap: 1.25rem; padding-block: 0.6rem; border-top: 1px solid var(--line); }
 .legend dt { font: 400 1.9rem/1.1 var(--font-display); font-variant-numeric: lining-nums; text-align: right; }
 .legend dd { margin: 0; }
-.of-exposed dt { color: oklch(0.72 0.12 350); }
-.of-touched dt { color: oklch(0.72 0.15 30); }
+.of-exposed dt { color: var(--orchid); }
+.of-touched dt { color: var(--ember); }
 .of-changed dt { color: var(--amber); }
 .of-harmed dt { color: var(--core); }
 
@@ -207,12 +209,13 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .case-missing { display: grid; justify-items: start; gap: 1.5rem; }
 .scroll { overflow-x: auto; }
 .results .sheet { gap: 1.25rem; }
-.total > * { color: var(--amber); font-weight: 700; }
+.total > * { color: var(--amber); font-weight: 600; }
 
 @media (min-width: 72rem) {
   .approval { --reach: 13rem; } /* far enough to bend the edge of the sun beside it */
 }
 @media (max-width: 56rem) {
+  .sun { right: 0; top: -8rem; width: 19rem; }
   .case { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .stage { position: static; height: auto; margin: 2.5rem 0 0; }
   .orb { width: min(78vw, 24rem); }
@@ -222,13 +225,17 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .legend div { grid-template-columns: 5rem 1fr; }
 }
 
+@media (max-width: 30rem) {
+  .bar .wordmark { display: none; } /* it leads to the same place as Overview */
+}
+
 /* Scrolling warms the sky, and peels the rings away until only the harmed are left. */
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: scroll()) {
     .sky i { animation: warm linear both; animation-timeline: scroll(root); }
-    .sky i:nth-child(1) { --low: 0.42; --high: 0.75; }
+    .sky i:nth-child(1) { --low: 0.42; --high: 0.6; }
     .sky i:nth-child(2) { --low: 0.35; --high: 0.95; }
-    .sky i:nth-child(3) { --low: 0.12; --high: 0.62; --rise: -42%; }
+    .sky i:nth-child(3) { --low: 0.12; --high: 0.46; --rise: -42%; }
     @keyframes warm {
       from { opacity: var(--low); transform: none; }
       to { opacity: var(--high); transform: translateY(var(--rise, 0)); }

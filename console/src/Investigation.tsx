@@ -21,7 +21,7 @@ function OpenCase({ faults }: { faults: Fault[] }) {
       location.hash = `#/case/${id}`;
     });
   return (
-    <form className="open-case" onSubmit={(event) => { event.preventDefault(); void open(); }}>
+    <form className="open-case sheet" onSubmit={(event) => { event.preventDefault(); void open(); }}>
       <h3>Agree, and find who was harmed</h3>
       {faults.length > 1 && (
         <fieldset>
@@ -89,7 +89,7 @@ function AlarmReport({ alarm, found, saved }: { alarm: Alarm; found: Found; save
           {saved && said && (
             <p className="quiet">
               This is a saved reply from an earlier run of these same applications. Times and rounded figures in it can differ
-              slightly. The test ran just now, on this record.
+              slightly.{suggested && " The test ran just now, on this record."}
             </p>
           )}
         </section>
@@ -110,7 +110,7 @@ function AlarmReport({ alarm, found, saved }: { alarm: Alarm; found: Found; save
         </section>
       </div>
 
-      <section className="notes">
+      <section className="notes sheet">
         <h3>What the bank wrote down</h3>
         <ol>
           {found.notes.map(({ at, note }, index) => (
