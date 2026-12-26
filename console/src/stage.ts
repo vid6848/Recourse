@@ -25,7 +25,7 @@ const TALL = 96; // pixels in one drawing of a person, before the screen's own s
 const GAP = 4; // empty pixels between drawings, so that neighbours do not bleed in
 const WIDE = 0.62; // width of a person, as a share of their height
 // One row each in the sheet of drawings: refused, harmed, then three greens for approved so that a crowd is not flat.
-const COLOURS = [["oklch(0.74 0.008 170)", "oklch(0.81 0.008 170)"], ["oklch(0.6 0.15 45)", "oklch(0.7 0.12 50)"], ["oklch(0.45 0.07 168)", "oklch(0.58 0.07 168)"], ["oklch(0.51 0.075 165)", "oklch(0.64 0.07 165)"], ["oklch(0.4 0.06 172)", "oklch(0.53 0.065 172)"]];
+const COLOURS = [["oklch(0.74 0.008 170)", "oklch(0.81 0.008 170)"], ["oklch(0.57 0.165 30)", "oklch(0.68 0.13 32)"], ["oklch(0.45 0.07 168)", "oklch(0.58 0.07 168)"], ["oklch(0.51 0.075 165)", "oklch(0.64 0.07 165)"], ["oklch(0.4 0.06 172)", "oklch(0.53 0.065 172)"]];
 const [REFUSED, HARMED, APPROVED] = [0, 1, 2];
 
 const still = matchMedia("(prefers-reduced-motion: reduce)");

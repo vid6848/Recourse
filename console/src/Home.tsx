@@ -5,8 +5,9 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ANSWERS } from "./answers.ts";
 import { Crowd } from "./Crowd.tsx";
 import { Glass } from "./Glass.tsx";
-import queue from "./pictures/queue.webp";
+import { NewHampshire, Vermont } from "./Houses.tsx";
 import type { Area, Scene } from "./stage.ts";
+import { Valley } from "./Valley.tsx";
 import { number } from "./words.ts";
 
 // What the AI would have said with the right incomes: the wrongly refused approved, the mistaken approval refused.
@@ -83,13 +84,13 @@ function Story() {
 // Counted from the public files, using applications their lender approved or refused.
 const STATES = [
   {
-    name: "Vermont", year: 2023, job: "Used to build",
+    name: "Vermont", year: 2023, job: "Used to build", Scene: Vermont,
     about: "Recourse was built and tried out on these. The demo uses them too.",
     count: 13970, approved: 79, income: 104, loan: 165, home: 355,
     bands: [319, 1285, 2368, 2329, 1808, 1405, 955, 681, 432, 325, 251, 188, 1079],
   },
   {
-    name: "New Hampshire", year: 2024, job: "Used to test",
+    name: "New Hampshire", year: 2024, job: "Used to test", Scene: NewHampshire,
     about: "Another state and a later year, kept aside. 7,000 of these were picked at random for the scores above.",
     count: 39655, approved: 76, income: 123, loan: 225, home: 495,
     bands: [710, 1966, 4619, 6117, 5856, 4796, 3586, 2569, 1869, 1273, 985, 698, 2952],
@@ -124,8 +125,9 @@ function Data() {
       <h2 id="data">Tested on real decisions</h2>
       <p className="lead">Most US mortgage lenders must publish the applications they get, without names. That made lending the first field we could test properly.</p>
       <div className="states">
-        {STATES.map(({ name, year, job, about, count, approved, income, loan, home, bands }) => (
+        {STATES.map(({ name, year, job, Scene, about, count, approved, income, loan, home, bands }) => (
           <article key={name} className="sheet">
+            <Scene />
             <h3>{name} {year}</h3>
             <p><strong>{job}.</strong> {about}</p>
             <dl>
@@ -219,7 +221,7 @@ export function Home() {
   return (
     <main className="home">
       <section className="hero">
-        <img src={queue} alt="" fetchPriority="high" />
+        <Valley />
         <div className="hero-text">
           <h1>Recall bad AI decisions</h1>
           <p className="lead">When a car has a fault, its maker calls it back. Recourse does that for AI. It finds everyone a fault hurt, corrects each case and proves it.</p>
@@ -294,8 +296,8 @@ export function Home() {
           <a className="button primary" href="#/console">Open the console</a>
           <p className="quiet">The applications are real public records with no names. The bank, its AI and the fault are simulated. Recourse is an early build with no login yet.</p>
           <p className="quiet">
-            Photograph: <a href="https://commons.wikimedia.org/wiki/File:English_queue_-_Flickr_-_gagilas.jpg">English queue</a> by Petras Gagilas, cropped,{" "}
-            <a href="https://creativecommons.org/licenses/by-sa/2.0/">CC BY-SA 2.0</a>. The people in it have no link to Recourse.
+            Photograph: <a href="https://commons.wikimedia.org/wiki/File:Blassenstein_Erlauftal_mit_Nebel_02_Panorama.JPG">fog in the Erlauf valley, Austria</a> by Uoaei1,{" "}
+            <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>, with the fog and clouds set in motion.
           </p>
         </div>
       </section>
