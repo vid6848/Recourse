@@ -282,7 +282,7 @@ export function Home() {
               <dt><MagnifyingGlassIcon /> 332 of 332</dt>
               <dd>
                 <strong>harmed people found, with nobody wrongly flagged</strong>
-                Four different faults in 7,000 applications from New Hampshire. Recourse was told the fault and had to find the people.
+                Four different faults in 7,000 applications from New Hampshire. Recourse was told the fault and had to find the people. With two faults at once it found 271 of 291, because it repairs one fault at a time.
               </dd>
             </div>
             <div>
