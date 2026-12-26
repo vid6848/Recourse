@@ -1,4 +1,5 @@
 """The web endpoints behind the console. The rules live in the modules it calls."""
+import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -28,6 +29,11 @@ class Body(BaseModel):
 
 class NewCase(Body):
     fault: Fault
+
+
+class Dismissal(Body):
+    change: str = Field(min_length=1, max_length=300, pattern=r"\S")
+    reason: str = Field(min_length=1, max_length=300, pattern=r"\S")
 
 
 class Approval(Body):
@@ -65,7 +71,13 @@ def routes(database_url: str, vault: Callable[[], Vault], ask=None) -> APIRouter
             cases = conn.execute(
                 "SELECT id, proposed_by, opened_at, closed_at, fault::json ->> 'kind' FROM recall_case ORDER BY id DESC"
             ).fetchall()
+            # shortcut: this scans the log, fine to about a million entries. Give dismissals their own table after that.
+            dismissed = conn.execute(
+                "SELECT entry FROM log WHERE case_id IS NULL AND entry LIKE %s ORDER BY position DESC",
+                ('{"kind": "dismissed"%',),
+            ).fetchall()
         return {
+            "dismissed": [json.loads(entry) for (entry,) in dismissed],
             "answers": [{"supplier": supplier, "answer": answer, "count": count} for supplier, answer, count in answers],
             "cases": [
                 dict(zip(("id", "proposed_by", "opened_at", "closed_at", "kind"), row, strict=True)) for row in cases
@@ -86,6 +98,12 @@ def routes(database_url: str, vault: Callable[[], Vault], ask=None) -> APIRouter
                 return {"id": case.open_case(conn, vault(), new.fault.model_dump_json(by_alias=True), new.by)}
             except LookupError as error:
                 raise HTTPException(409, str(error)) from None
+
+    @router.post("/dismissals", status_code=201)
+    def dismiss(what: Dismissal):
+        """Someone decided that a change the rules call a fault was intended. The signed log keeps who, and why."""
+        with connect() as conn:
+            log.append(conn, json.dumps({"kind": "dismissed", **what.model_dump()}))
 
     @router.get("/cases/{case_id}")
     def read_case(case_id: int):
