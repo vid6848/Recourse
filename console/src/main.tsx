@@ -56,5 +56,5 @@ function App() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <StrictMode><IconContext.Provider value={{ size: "1em", weight: "duotone", "aria-hidden": true }}><App /></IconContext.Provider></StrictMode>,
+  <StrictMode><IconContext.Provider value={{ size: "1em", weight: "regular", "aria-hidden": true }}><App /></IconContext.Provider></StrictMode>,
 );
