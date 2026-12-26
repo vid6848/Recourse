@@ -25,7 +25,8 @@ const TALL = 96; // pixels in one drawing of a person, before the screen's own s
 const GAP = 4; // empty pixels between drawings, so that neighbours do not bleed in
 const WIDE = 0.62; // width of a person, as a share of their height
 // One row each in the sheet of drawings: refused, harmed, then three greens for approved so that a crowd is not flat.
-const COLOURS = [["oklch(0.74 0.008 170)", "oklch(0.81 0.008 170)"], ["oklch(0.57 0.165 30)", "oklch(0.68 0.13 32)"], ["oklch(0.45 0.07 168)", "oklch(0.58 0.07 168)"], ["oklch(0.51 0.075 165)", "oklch(0.64 0.07 165)"], ["oklch(0.4 0.06 172)", "oklch(0.53 0.065 172)"]];
+const LIGHT = [["oklch(0.74 0.008 170)", "oklch(0.81 0.008 170)"], ["oklch(0.57 0.165 30)", "oklch(0.68 0.13 32)"], ["oklch(0.45 0.07 168)", "oklch(0.58 0.07 168)"], ["oklch(0.51 0.075 165)", "oklch(0.64 0.07 165)"], ["oklch(0.4 0.06 172)", "oklch(0.53 0.065 172)"]];
+const DARK = [["oklch(0.42 0.012 170)", "oklch(0.5 0.012 170)"], ["oklch(0.64 0.165 32)", "oklch(0.74 0.13 34)"], ["oklch(0.62 0.085 166)", "oklch(0.74 0.075 166)"], ["oklch(0.68 0.085 163)", "oklch(0.79 0.07 163)"], ["oklch(0.56 0.08 170)", "oklch(0.69 0.075 170)"]];
 const [REFUSED, HARMED, APPROVED] = [0, 1, 2];
 
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -44,12 +45,12 @@ function drawPerson(context: CanvasRenderingContext2D, body: string, head: strin
 }
 
 /** Each colour of person, drawn once on one sheet. */
-function drawSheet(): HTMLCanvasElement {
+function drawSheet(colours: string[][]): HTMLCanvasElement {
   const sheet = document.createElement("canvas");
   sheet.width = Math.ceil(TALL * WIDE);
-  sheet.height = (TALL + GAP) * COLOURS.length;
+  sheet.height = (TALL + GAP) * colours.length;
   const context = sheet.getContext("2d")!;
-  COLOURS.forEach(([body, head], row) => {
+  colours.forEach(([body, head], row) => {
     context.save();
     context.translate(0, row * (TALL + GAP));
     context.beginPath();
@@ -61,7 +62,7 @@ function drawSheet(): HTMLCanvasElement {
   return sheet;
 }
 
-let sheet: HTMLCanvasElement | null = null;
+let sheets: { light: HTMLCanvasElement; dark: HTMLCanvasElement } | null = null;
 
 export class Stage {
   private people: Person[];
@@ -76,7 +77,7 @@ export class Stage {
   private watchers: (() => void)[] = [];
 
   constructor(private canvas: HTMLCanvasElement, codes: string, scene: Scene, private options: Options) {
-    sheet ??= drawSheet();
+    sheets ??= { light: drawSheet(LIGHT), dark: drawSheet(DARK) };
     this.context = canvas.getContext("2d")!;
     this.scene = scene;
     this.people = Array.from(codes, (code, index) => ({
@@ -92,7 +93,10 @@ export class Stage {
       this.wake();
     });
     view.observe(canvas);
+    const theme = new MutationObserver(() => this.wake());
+    theme.observe(document.documentElement, { attributeFilter: ["data-theme"] });
     this.watchers = [
+      () => theme.disconnect(),
       () => resize.disconnect(),
       () => view.disconnect(),
     ];
@@ -271,12 +275,13 @@ export class Stage {
     const { context } = this;
     const wide = Math.ceil(TALL * WIDE);
     const recalled = this.scene === "sorted" || this.scene === "repaired";
+    const sheet = sheets![document.documentElement.dataset.theme === "dark" ? "dark" : "light"];
     context.clearRect(0, 0, this.width, this.height);
     for (const { code, phase, x, y, size, colour, alpha } of this.people.toSorted((a, b) => a.y - b.y)) {
       const put = (row: number, opacity: number) => {
         if (opacity < 0.02) return;
         context.globalAlpha = opacity;
-        context.drawImage(sheet!, 0, row * (TALL + GAP), wide, TALL, x - (size * WIDE) / 2, y - size, size * WIDE, size);
+        context.drawImage(sheet, 0, row * (TALL + GAP), wide, TALL, x - (size * WIDE) / 2, y - size, size * WIDE, size);
       };
       if (colour < 0.98) put(recalled && code === "H" ? HARMED : REFUSED, alpha);
       put(APPROVED + (Math.floor(phase * 10) % 3), alpha * colour);
