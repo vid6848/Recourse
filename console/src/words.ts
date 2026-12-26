@@ -1,4 +1,4 @@
-import type { Alarm, Fault } from "./api.ts";
+import type { Alarm, Fault, Single } from "./api.ts";
 
 export const number = (value: number) => value.toLocaleString("en-US");
 export const percent = (share: number) => `${Math.round(share * 100)}%`;
@@ -22,9 +22,10 @@ export const kinds: Record<Fault["kind"], string> = {
   wrong_cutoff: "Wrong cutoff",
   wrong_model: "Wrong model",
   bad_training: "Bad training data",
+  combined: "Several faults",
 };
 
-export function cause(fault: Fault): string {
+export function cause(fault: Single): string {
   const who = fault.where ? `Supplier ${fault.where.supplier}` : "The bank";
   switch (fault.kind) {
     case "unit_error":
@@ -40,7 +41,7 @@ export function cause(fault: Fault): string {
   }
 }
 
-export function fix(fault: Fault): string {
+export function fix(fault: Single): string {
   const { multiply_by: by, set_cutoff: cutoff, use_model: model } = fault.correction ?? {};
   switch (fault.kind) {
     case "unit_error":
