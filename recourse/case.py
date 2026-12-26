@@ -6,6 +6,8 @@ Run: uv run python -m recourse.case open fault.yaml --by asha
 """
 import argparse
 import hashlib
+import json
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -14,7 +16,7 @@ from psycopg.errors import UniqueViolation
 
 from recourse import jobs, keys, log, model
 from recourse.fault import BadTraining, WrongModel, parse
-from recourse.recall import EXPOSED, scope
+from recourse.recall import EXPOSED, nested, scope
 from recourse.settings import DATABASE_URL, secret
 from recourse.vault import Vault
 
@@ -157,6 +159,52 @@ def show(conn, case_id: int) -> str:
     lines.append(f"approvals: {approvals(conn, case_id)} of {APPROVALS_NEEDED}")
     lines.append(f"list: {list_sha256(conn, case_id)}")
     return "\n".join(lines)
+
+
+def status(conn, case_id: int) -> dict:
+    """Everything the console shows about a case. It holds no application IDs."""
+    row = conn.execute("SELECT proposed_by, fault, opened_at, closed_at FROM recall_case WHERE id = %s", (case_id,)).fetchone()
+    if row is None:
+        raise LookupError("no such case")
+    places = conn.execute("SELECT ring, reason, count(*) FROM case_result WHERE case_id = %s GROUP BY 1, 2", (case_id,)).fetchall()
+    count = Counter()
+    for ring, _, number in places:
+        count[ring] += number
+    opened = conn.execute("SELECT entry FROM log WHERE case_id = %s ORDER BY position LIMIT 1", (case_id,)).fetchone()[0]
+    shown = list_sha256(conn, case_id)
+    return {
+        "id": case_id,
+        "proposed_by": row[0],
+        "fault": json.loads(row[1]),
+        "opened_at": row[2],
+        "closed_at": row[3],
+        "exposed": json.loads(opened)["exposed"],
+        "replayed": count.total(),
+        "rings": nested(count),
+        "reasons": {reason: number for ring, reason, number in places if reason},
+        "remedies": [
+            {"action": action, "owed": owed, "sent": sent}
+            for action, owed, sent in conn.execute(
+                "SELECT action, count(*), count(sent_at) FROM remedy WHERE case_id = %s GROUP BY 1 ORDER BY 1", (case_id,)
+            )
+        ],
+        "approved_by": [
+            name
+            for (name,) in conn.execute(
+                "SELECT person FROM approval WHERE case_id = %s AND list_sha256 = %s ORDER BY approved_at", (case_id, shown)
+            )
+        ],
+        "approvals_needed": APPROVALS_NEEDED,
+        "list": shown,
+        "jobs": [
+            {"kind": kind, "first": first, "last": last, "worker": worker, "claim_ended": ended, "done": done}
+            for kind, first, last, worker, ended, done in conn.execute(
+                "SELECT kind, first_seq, last_seq, claimed_by, claim_until < now(), done_at IS NOT NULL"
+                " FROM job WHERE case_id = %s ORDER BY id",
+                (case_id,),
+            )
+        ],
+    }
 
 
 def main():
