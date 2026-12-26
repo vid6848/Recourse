@@ -6,7 +6,7 @@ When a company finds out its AI was wrong, rolling back the model fixes tomorrow
 
 > **Status: early build.** Recording decisions, replaying them, finding who a known fault harmed, sending approved remedies to a simulated bank, proving it afterwards and suggesting what broke all work ([results](#results-so-far), [try it](#run-it)). A web console covers the whole recall. There is no login yet. Numbers marked *target* are goals.
 
-![The homepage: 1,053 mortgage applicants, in colour if the AI approved them and grey if it refused, with a glass lens that colours in the wrongly refused](docs/home.jpg)
+![The homepage: a street of houses behind 1,053 mortgage applicants, in colour if the AI approved them and grey if it refused, with a glass lens that colours in those refused by mistake](docs/home.jpg)
 
 ## Why this matters
 
@@ -109,7 +109,7 @@ correction: { multiply_by: 12 }
 
 **Console.** The investigation page puts the AI's answer beside the rules' answer for each alarm, and warns when they disagree. The case page draws each exposed person and sorts them by what the replay found. The wrongly refused stand in grey and get their colour back as their repairs are sent. Below are the approvals, the repairs being sent and the evidence. It answers this computer only and refuses changes requested by other websites.
 
-![One case: 643 people keep the same answer, 1 was approved by mistake and 409 were wrongly denied](docs/console.jpg)
+![One closed case: all 409 people who were wrongly turned down have their colour back](docs/console.jpg)
 
 **Earlier checkpoints.** An operator who controls the database and the vault could rewrite the log and sign it again. The verifier catches this only if you give it a checkpoint you saved before the change. Checkpoints are published by hand in [recourse-checkpoints](https://github.com/vid6848/recourse-checkpoints). The operator owns that repository too, so an auditor should keep their own copies.
 
