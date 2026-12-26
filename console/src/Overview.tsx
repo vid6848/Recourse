@@ -1,5 +1,4 @@
 import { type Demo, type Overview as Data, useLive } from "./api.ts";
-import { People } from "./Crowd.tsx";
 import { kinds, number, percent } from "./words.ts";
 
 function suppliers(answers: Data["answers"]) {
@@ -55,7 +54,7 @@ export function Overview({ demo, checking, problem, check }: {
                   <td className="figure">{number(total)}</td>
                   <td className="figure">{percent(approved / total)}</td>
                   <td className="wide" aria-hidden="true">
-                    <People right={Math.round((approved / total) * 20)} of={20} label="" />
+                    <span className="bar-line"><i style={{ width: percent(approved / total) }} /></span>
                   </td>
                 </tr>
               ))}
@@ -84,6 +83,18 @@ export function Overview({ demo, checking, problem, check }: {
           ) : (
             <p>No cases yet. Check for problems, then open a case for a confirmed fault.</p>
           )}
+        </section>
+      )}
+
+      {data && data.dismissed.length > 0 && (
+        <section className="sheet" aria-labelledby="dismissed">
+          <h2 id="dismissed">Changes left alone</h2>
+          <table>
+            <thead><tr><th>Change</th><th>Reason given</th><th>Decided by</th></tr></thead>
+            <tbody>
+              {data.dismissed.map(({ change, reason, by }, index) => <tr key={index}><th scope="row">{change}</th><td>{reason}</td><td className="name">{by}</td></tr>)}
+            </tbody>
+          </table>
         </section>
       )}
     </main>

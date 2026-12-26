@@ -1,4 +1,5 @@
 """Read a fault file: what broke, when, for whom, and how to correct it. It cannot contain code."""
+from itertools import combinations
 from typing import Annotated, Literal
 
 import yaml
@@ -91,7 +92,42 @@ class BadTraining(AnyFault):
     correction: UseModels
 
 
-Fault = Annotated[UnitError | SwappedFields | WrongCutoff | WrongModel | BadTraining, Field(discriminator="kind")]
+Single = UnitError | SwappedFields | WrongCutoff | WrongModel | BadTraining
+
+
+def target(fault: Single) -> set[str]:
+    """What the correction changes."""
+    match fault:
+        case UnitError():
+            return {fault.field}
+        case SwappedFields():
+            return set(fault.fields)
+        case WrongCutoff():
+            return {"cutoff"}
+    return {"model"}
+
+
+class Combined(Strict):
+    """Several faults, repaired together. Each keeps its own window and supplier, because one person may be hit by two."""
+
+    kind: Literal["combined"]
+    faults: list[Annotated[Single, Field(discriminator="kind")]] = Field(min_length=2, max_length=10)
+
+    @model_validator(mode="after")
+    def in_any_order(self):
+        """Two corrections of the same thing would depend on which comes first."""
+        for a, b in combinations(self.faults, 2):
+            together = a.window.start < b.window.end and b.window.start < a.window.end
+            if together and target(a) & target(b) and (a.where is None or b.where is None or a.where == b.where):
+                raise ValueError(f"two faults correct the same {', '.join(sorted(target(a) & target(b)))} at the same time")
+        return self
+
+
+Fault = Annotated[Single | Combined, Field(discriminator="kind")]
+
+
+def parts(fault: Fault) -> list[Single]:
+    return fault.faults if isinstance(fault, Combined) else [fault]
 
 
 def parse(text: str) -> Fault:

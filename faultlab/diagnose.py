@@ -25,7 +25,7 @@ from faultlab.scenarios import Scenario, Settings, scenarios
 from faultlab.score import CUTOFF, SAMPLE, UNSEEN, USUAL
 from recourse import model
 from recourse.clues import notes, read, releases
-from recourse.fault import Fault, SwappedFields, UnitError, parse
+from recourse.fault import Fault, SwappedFields, UnitError, build, parse
 from recourse.investigator import Finding, ask, investigate, with_rules
 from recourse.monitor import HEALTHY, alarms
 from recourse.recall import recall
@@ -208,9 +208,9 @@ def histories(conn, vault, paths: list[str], harder: bool) -> list[History]:
 
 def reach(conn, vault, history: History, faults: list[Fault]) -> str:
     """If a person accepted these causes, how many harmed people the recall would find, and how many it would flag wrongly."""
-    flagged = set()
-    for fault in faults:
-        flagged |= {r.application_id for r in recall(conn, vault, fault, adapter) if r.ring == "harmed"}
+    if len(faults) > 1:
+        faults = [build({"kind": "combined", "faults": [fault.model_dump(by_alias=True) for fault in faults]})]
+    flagged = {r.application_id for fault in faults for r in recall(conn, vault, fault, adapter) if r.ring == "harmed"}
     return f"{len(flagged & history.truth)} of {len(history.truth)}, {len(flagged - history.truth)} wrongly"
 
 

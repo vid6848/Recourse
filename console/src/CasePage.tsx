@@ -1,6 +1,6 @@
 import { CheckCircleIcon, HourglassIcon, PaperPlaneTiltIcon, PlugsIcon, SealCheckIcon, SealWarningIcon, UserCheckIcon, UserIcon } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
-import { type Case, type Demo, type Job, post, useAction, useLive } from "./api.ts";
+import { type Case, type Demo, type Job, parts, post, useAction, useLive } from "./api.ts";
 import { Glass } from "./Glass.tsx";
 import { Crowd } from "./Crowd.tsx";
 import type { Area } from "./stage.ts";
@@ -185,7 +185,7 @@ export function CasePage({ id, demo }: { id: string; demo: Demo | null }) {
       <div className="chapters">
         <section className="chapter find">
           <h1>{headline(one, harmed)}</h1>
-          <p className="lead">{cause(one.fault)} {fix(one.fault)}</p>
+          <p className="lead">{parts(one.fault).map((fault) => `${cause(fault)} ${fix(fault)}`).join(" ")}</p>
           <dl className="legend">
             {MEANING.map(([name, meaning]) => (
               <div key={name} className={`of-${name}`}>
@@ -201,7 +201,7 @@ export function CasePage({ id, demo }: { id: string; demo: Demo | null }) {
             </p>
           )}
           {waiting && <button className="primary" onClick={() => goTo("approve")}>Review the repairs</button>}
-          <p className="quiet">Case {one.id}, opened by <span className="name">{one.proposed_by}</span>. Fault window: {when(one.fault.window.from, one.fault.window.to)}.</p>
+          <p className="quiet">Case {one.id}, opened by <span className="name">{one.proposed_by}</span>. {parts(one.fault).map(({ window }) => `Fault window: ${when(window.from, window.to)}.`).join(" ")}</p>
         </section>
 
         <div className="chapter decide"><Approve one={one} reload={reload} /></div>

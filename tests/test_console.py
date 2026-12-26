@@ -103,6 +103,22 @@ def test_opening_a_case_does_not_hold_up_decisions(client, conn, monkeypatch):
     assert open_case(client).status_code == 201
 
 
+def test_leaving_a_change_alone_needs_a_reason_and_is_logged(client, conn, case_id):
+    said = {"by": "asha", "change": "The cutoff changed from 0.5 to 0.65", "reason": "The committee approved it"}
+    assert client.post("/v1/dismissals", json=said | {"reason": " "}).status_code == 422
+    before = client.get("/v1/log/checkpoint").json()["size"]
+    assert client.post("/v1/dismissals", json=said).status_code == 201
+    assert client.get("/v1/log/checkpoint").json()["size"] == before + 1
+    assert client.get("/v1/overview").json()["dismissed"] == [{"kind": "dismissed"} | said]
+    replay(conn)
+    shown = client.get(f"/v1/cases/{case_id}").json()["list"]
+    for name in ("ravi", "meera"):
+        client.post(f"/v1/cases/{case_id}/approvals", json={"by": name, "list": shown})
+    while work(conn, WORKER, Business().client(), "w"):
+        pass
+    assert client.get(f"/v1/cases/{case_id}/evidence").status_code == 200  # the extra entry does not upset the proof
+
+
 def test_other_websites_are_refused(client):
     body = {"by": "asha", "fault": {}}
     assert client.post("/v1/cases", json=body, headers={"sec-fetch-site": "cross-site"}).status_code == 403

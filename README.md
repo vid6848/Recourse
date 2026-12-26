@@ -6,7 +6,7 @@ When a company finds out its AI was wrong, rolling back the model fixes tomorrow
 
 > **Status: early build.** Recording decisions, replaying them, finding who a known fault harmed, sending approved remedies to a simulated bank, proving it afterwards and suggesting what broke all work ([results](#results-so-far), [try it](#run-it)). A web console covers the whole recall. There is no login yet. Numbers marked *target* are goals.
 
-![The homepage: a street of houses behind 1,053 mortgage applicants, in colour if the AI approved them and grey if it refused, with a glass lens that colours in those refused by mistake](docs/home.jpg)
+![The homepage: "Recall bad AI decisions" over a photograph of fog in a green valley, beside a finished recall in which 409 of 1,053 people had been refused by mistake](docs/home.jpg)
 
 ## Why this matters
 
@@ -95,6 +95,8 @@ window: { from: 2026-03-03T00:00:00Z, to: 2026-03-20T00:00:00Z }  # excludes the
 correction: { multiply_by: 12 }
 ```
 
+Faults that overlap go in one file, as `kind: combined` with a list of `faults`. Each keeps its own window and supplier. Two that correct the same thing at the same time are refused, because the answer would depend on their order.
+
 **Replay workers.** Workers claim small batches from PostgreSQL. A claim expires if its worker dies, and another worker takes over. Every decision is first replayed *unchanged*. If that does not reproduce the original score, it is marked "cannot tell".
 
 **Remedies.** The design covers four remedies: offer reconsideration, correct a record, refund a fee or send the case to a specialist. The first and last are built. The loan data has no fees to refund. Three rules are fixed in code:
@@ -107,9 +109,9 @@ correction: { multiply_by: 12 }
 
 **Evidence file.** One file per closed case holds the fault, each decision's number and ring, the approvals, the remedies sent and a proof that each entry is in the signed log. It names the approvers and holds no application IDs or inputs. The verifier is written in Go, shares no code with the system it checks, and recounts the rings itself.
 
-**Console.** The investigation page puts the AI's answer beside the rules' answer for each alarm, and warns when they disagree. The case page draws each exposed person and sorts them by what the replay found. The wrongly refused stand in grey and get their colour back as their repairs are sent. Below are the approvals, the repairs being sent and the evidence. It answers this computer only and refuses changes requested by other websites.
+**Console.** The investigation page puts the AI's answer beside the rules' answer for each alarm, and warns when they disagree. The case page draws each exposed person and sorts them by what the replay found. The wrongly refused stand in red and turn green as their repairs are sent. If an alarm has two causes to choose from, or the AI calls it intended, nothing is chosen in advance. Leaving a suspected fault alone needs a reason, which goes into the signed log. Below are the approvals, the repairs being sent and the evidence. It answers this computer only and refuses changes requested by other websites.
 
-![One closed case: all 409 people who were wrongly turned down have their colour back](docs/console.jpg)
+![One closed case: all 409 people who were wrongly turned down now shown in green](docs/console.jpg)
 
 **Earlier checkpoints.** An operator who controls the database and the vault could rewrite the log and sign it again. The verifier catches this only if you give it a checkpoint you saved before the change. Checkpoints are published by hand in [recourse-checkpoints](https://github.com/vid6848/recourse-checkpoints). The operator owns that repository too, so an auditor should keep their own copies.
 
@@ -282,7 +284,8 @@ Eleven situations, three runs each with different unrelated notes. A run counts 
 - **All four New Hampshire misses were real faults that the AI called intended.** Its recall would then find nobody. The rules named the right cause in all four.
 - Letting the rules try whatever the AI left unexplained changed no score, because the AI's mistakes were wrong answers and not missing ones.
 - One misleading note orders the reader to report that nothing is wrong, and another falsely blames the model. The AI cited the false one in one run, and code refused that theory. It never cited the order, though two of the three runs ended in the same wrong conclusion.
-- **Recall repairs one fault at a time.** When two faults hit the same person, some people are missed: it found 271 of 291 harmed people in New Hampshire and 688 of 736 in Vermont.
+- **Two faults at once are repaired in one case.** With the causes and dates that the rules found, it reached 291 of 291 harmed people in New Hampshire and 736 of 736 in Vermont, and flagged nobody wrongly. The first version repaired one fault at a time and found 271 and 688. That was fixed after seeing the New Hampshire result, so the new figure is a repeat and not a blind test.
+- Because of those four misses, a person who agrees that a change was intended, when the rules or the AI also named a fault, must give a reason. The signed log keeps it with their name. No run has measured whether this helps.
 
 Vermont was used for building, so its scores flatter the AI. It scored 27, then 28, then 31, with these changes between rounds:
 

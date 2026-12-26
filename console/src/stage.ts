@@ -1,91 +1,63 @@
 /** Draws a crowd on a canvas and walks it from one arrangement to the next. */
 
 export type Scene =
-  | "crowd" // standing together, showing the answers the AI gave
-  | "answered" // the same, without the lens
+  | "answered" // standing together, showing the answers the AI gave
   | "sorted" // the four groups of a recall
-  | "repaired" // only the wrongly denied, each getting colour back
+  | "repaired" // only the wrongly denied, each turning from harmed to repaired
   | "record"; // everyone in rank and file
 
 export type Area = { x: number; y: number; width: number; height: number };
 export type Label = { group: "same" | "lucky" | "unclear" | "harmed"; count: number; x: number; y: number };
 export type Options = {
   area: (width: number, height: number, scene: Scene) => Area;
-  onLens?: (x: number, y: number, radius: number, harmed: number) => void;
   onLabels?: (labels: Label[]) => void;
 };
 
 type Person = {
   code: string;
-  shape: number;
   phase: number;
   x: number; y: number; size: number; colour: number; alpha: number;
   toX: number; toY: number; toSize: number; toColour: number; toAlpha: number;
   wait: number;
-  hop: number;
 };
 
-const HUES = 60;
-const SHAPES = 4;
 const TALL = 96; // pixels in one drawing of a person, before the screen's own scale
 const GAP = 4; // empty pixels between drawings, so that neighbours do not bleed in
 const WIDE = 0.62; // width of a person, as a share of their height
-const PAPER = "oklch(0.97 0.025 150)"; // inside the lens
-const GREY = ["oklch(0.8 0.004 265)", "oklch(0.72 0.006 265)"];
+// One row each in the sheet of drawings: refused, harmed, then three greens for approved so that a crowd is not flat.
+const COLOURS = [["oklch(0.74 0.008 170)", "oklch(0.81 0.008 170)"], ["oklch(0.57 0.165 30)", "oklch(0.68 0.13 32)"], ["oklch(0.45 0.07 168)", "oklch(0.58 0.07 168)"], ["oklch(0.51 0.075 165)", "oklch(0.64 0.07 165)"], ["oklch(0.4 0.06 172)", "oklch(0.53 0.065 172)"]];
+const [REFUSED, HARMED, APPROVED] = [0, 1, 2];
 
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const approved = (code: string) => code === "T" || code === "U" || code === "C";
 
-function drawPerson(context: CanvasRenderingContext2D, shape: number, body: string, head: string) {
+function drawPerson(context: CanvasRenderingContext2D, body: string, head: string) {
   const [w, h] = [TALL * WIDE, TALL];
-  const middle = w / 2;
   context.fillStyle = body;
   context.beginPath();
   context.roundRect(w * 0.1, h * 0.42, w * 0.8, h * 0.7, [w * 0.38, w * 0.38, 0, 0]);
   context.fill();
-  if (shape === 1) { // long hair
-    context.beginPath();
-    context.roundRect(middle - w * 0.29, h * 0.06, w * 0.58, h * 0.42, w * 0.26);
-    context.fill();
-  }
-  if (shape === 2) { // hair tied up
-    context.beginPath();
-    context.arc(middle, h * 0.065, w * 0.12, 0, 7);
-    context.fill();
-  }
   context.fillStyle = head;
   context.beginPath();
-  context.arc(middle, h * 0.24, w * 0.24, 0, 7);
+  context.arc(w / 2, h * 0.24, w * 0.21, 0, 7);
   context.fill();
-  if (shape === 3) { // a cap
-    context.fillStyle = body;
-    context.beginPath();
-    context.arc(middle, h * 0.21, w * 0.25, Math.PI, 0);
-    context.rect(middle - w * 0.25, h * 0.2, w * 0.62, h * 0.035);
-    context.fill();
-  }
 }
 
-/** Every person the page can need, drawn once on one sheet. Row 0 is grey. */
+/** Each colour of person, drawn once on one sheet. */
 function drawSheet(): HTMLCanvasElement {
   const sheet = document.createElement("canvas");
-  sheet.width = (Math.ceil(TALL * WIDE) + GAP) * SHAPES;
-  sheet.height = (TALL + GAP) * (HUES + 1);
+  sheet.width = Math.ceil(TALL * WIDE);
+  sheet.height = (TALL + GAP) * COLOURS.length;
   const context = sheet.getContext("2d")!;
-  for (let row = 0; row <= HUES; row++) {
-    const hue = ((row - 1) / HUES) * 330 + 15;
-    const light = 0.68 + 0.13 * Math.max(0, Math.cos(((hue - 95) * Math.PI) / 110)); // yellow has to be lighter to look yellow
-    const [body, head] = row ? [`oklch(${light} 0.19 ${hue})`, `oklch(${light + 0.12} 0.12 ${hue})`] : [GREY[1], GREY[0]];
-    for (let shape = 0; shape < SHAPES; shape++) {
-      context.save();
-      context.translate(shape * (Math.ceil(TALL * WIDE) + GAP), row * (TALL + GAP));
-      context.beginPath();
-      context.rect(0, 0, TALL * WIDE, TALL);
-      context.clip();
-      drawPerson(context, shape, body, head);
-      context.restore();
-    }
-  }
+  COLOURS.forEach(([body, head], row) => {
+    context.save();
+    context.translate(0, row * (TALL + GAP));
+    context.beginPath();
+    context.rect(0, 0, TALL * WIDE, TALL);
+    context.clip();
+    drawPerson(context, body, head);
+    context.restore();
+  });
   return sheet;
 }
 
@@ -99,9 +71,7 @@ export class Stage {
   private frame = 0;
   private last = 0;
   private seen = true;
-  private pointer: { x: number; y: number } | null = null;
-  private lens = { x: 0, y: 0, radius: 0 };
-  private repaired = Infinity; // how many of the wrongly denied have colour again
+  private repaired = Infinity; // how many of the wrongly denied are repaired
   private context: CanvasRenderingContext2D;
   private watchers: (() => void)[] = [];
 
@@ -111,9 +81,8 @@ export class Stage {
     this.scene = scene;
     this.people = Array.from(codes, (code, index) => ({
       code,
-      shape: (index * 7919) % SHAPES,
       phase: (index * 2.399) % 6.283,
-      x: 0, y: 0, size: 0, colour: 0, alpha: 1, toX: 0, toY: 0, toSize: 0, toColour: 0, toAlpha: 1, wait: 0, hop: 0,
+      x: 0, y: 0, size: 0, colour: 0, alpha: 1, toX: 0, toY: 0, toSize: 0, toColour: 0, toAlpha: 1, wait: 0,
     }));
 
     const resize = new ResizeObserver(() => this.measure());
@@ -123,21 +92,9 @@ export class Stage {
       this.wake();
     });
     view.observe(canvas);
-    const move = (event: PointerEvent) => {
-      const box = canvas.getBoundingClientRect();
-      this.pointer = { x: event.clientX - box.left, y: event.clientY - box.top };
-      this.wake();
-    };
-    const leave = () => { this.pointer = null; };
-    // The canvas can lie under the page's text, so follow the pointer over the whole section.
-    const section = canvas.parentElement!.parentElement ?? canvas;
-    section.addEventListener("pointermove", move);
-    section.addEventListener("pointerleave", leave);
     this.watchers = [
       () => resize.disconnect(),
       () => view.disconnect(),
-      () => section.removeEventListener("pointermove", move),
-      () => section.removeEventListener("pointerleave", leave),
     ];
   }
 
@@ -177,7 +134,7 @@ export class Stage {
     const labels: Label[] = [];
     let inOrder = 0;
 
-    if (this.scene === "crowd" || this.scene === "answered") this.stand(this.people, area);
+    if (this.scene === "answered") this.stand(this.people, area);
     else if (this.scene === "record") this.rank(this.people, area);
     else if (this.scene === "repaired") {
       const harmed = this.people.filter(({ code }) => code === "H");
@@ -217,10 +174,6 @@ export class Stage {
         case "repaired":
           person.toColour = code === "H" ? (inOrder++ < this.repaired ? 1 : 0) : answer;
           person.toAlpha = code === "H" ? 1 : 0.22;
-          if (code === "H" && person.toColour && person.colour < 0.5 && !still.matches && !jump) {
-            person.wait = Math.min(1.6, person.wait + 0.5);
-            person.hop = 1;
-          }
           break;
         case "record":
           person.toColour = answer || code === "H" ? 1 : 0;
@@ -229,11 +182,6 @@ export class Stage {
           person.toColour = answer;
       }
       if (jump || still.matches) this.land(person);
-      if (jump && !still.matches && this.scene === "crowd") { // on arrival they walk in from both sides
-        person.x += person.toX < this.width / 2 ? -this.width * 0.3 : this.width * 0.3;
-        person.alpha = 0;
-        person.wait = 0.3 + Math.abs(person.toX / this.width - 0.5) + (person.phase % 0.5);
-      }
     }
     this.options.onLabels?.(labels);
     this.wake();
@@ -245,7 +193,7 @@ export class Stage {
     person.size = person.toSize;
     person.colour = person.toColour;
     person.alpha = person.toAlpha;
-    person.wait = person.hop = 0;
+    person.wait = 0;
   }
 
   /** Rows of people, small at the back and larger at the front, like a photograph of a crowd. */
@@ -307,10 +255,6 @@ export class Stage {
         moving = true;
         continue;
       }
-      if (person.hop > 0) {
-        person.hop = Math.max(0, person.hop - seconds * 1.9);
-        moving = true;
-      }
       const [dx, dy] = [person.toX - person.x, person.toY - person.y];
       if (Math.abs(dx) + Math.abs(dy) > 0.2 || Math.abs(person.toColour - person.colour) + Math.abs(person.toAlpha - person.alpha) > 0.01) moving = true;
       person.x += dx * ease;
@@ -319,71 +263,23 @@ export class Stage {
       person.colour += (person.toColour - person.colour) * ease;
       person.alpha += (person.toAlpha - person.alpha) * ease;
     }
-    const lens = this.scene === "crowd" && this.options.onLens;
-    if (lens) this.moveLens(now, seconds);
-    this.draw(now, !!lens);
-    if (this.seen && !still.matches && (moving || lens)) this.frame = requestAnimationFrame((next) => this.tick(next));
-    else if (this.seen && moving) this.wake();
+    this.draw();
+    if (moving) this.wake();
   }
 
-  private moveLens(now: number, seconds: number) {
-    const area = this.options.area(this.width, this.height, this.scene);
-    const radius = Math.min(Math.max(this.width * 0.105, 74), 150);
-    const inside = this.pointer && this.pointer.y > area.y - radius * 0.6;
-    const turn = now / 1000;
-    const to = inside
-      ? { ...this.pointer! }
-      : { x: this.width * (0.5 + 0.34 * Math.sin(turn * 0.31)), y: area.y + area.height * (0.52 + 0.2 * Math.sin(turn * 0.47)) };
-    const ease = !this.lens.radius || still.matches ? 1 : 1 - Math.exp(-seconds * (inside ? 14 : 2.2));
-    to.x = Math.min(Math.max(to.x, 90), this.width - 90); // keeps the count beside it readable
-    to.y = Math.min(to.y, this.height - radius - 90); // and the lens above the caption
-    this.lens.x += (to.x - this.lens.x) * ease;
-    this.lens.y += (to.y - this.lens.y) * ease;
-    this.lens.radius = radius;
-  }
-
-  private put(person: Person, x: number, y: number, size: number, colour: number, alpha: number) {
-    const wide = Math.ceil(TALL * WIDE);
-    const hue = 1 + (Math.floor((person.x / this.width) * HUES + (person.phase % 1) * 4) + HUES) % HUES;
-    const draw = (row: number, opacity: number) => {
-      if (opacity < 0.02) return;
-      this.context.globalAlpha = opacity;
-      this.context.drawImage(sheet!, person.shape * (wide + GAP), row * (TALL + GAP), wide, TALL, x - (size * WIDE) / 2, y - size, size * WIDE, size);
-    };
-    if (colour < 0.98) draw(0, alpha);
-    draw(hue, alpha * colour);
-  }
-
-  private draw(now: number, lens: boolean) {
+  private draw() {
     const { context } = this;
+    const wide = Math.ceil(TALL * WIDE);
+    const recalled = this.scene === "sorted" || this.scene === "repaired";
     context.clearRect(0, 0, this.width, this.height);
-    const ordered = this.people.toSorted((a, b) => a.y - b.y);
-    const lift = (person: Person) =>
-      Math.sin(Math.PI * person.hop) * person.size * 0.7 + (this.scene === "crowd" && !still.matches ? Math.sin(now / 700 + person.phase) * person.size * 0.018 : 0);
-    for (const person of ordered) this.put(person, person.x, person.y - lift(person), person.size, person.colour, person.alpha);
-
-    if (lens) {
-      const { x: cx, y: cy, radius } = this.lens;
-      let harmed = 0;
-      context.save();
-      context.globalAlpha = 1;
-      context.beginPath();
-      context.arc(cx, cy, radius, 0, 7);
-      context.clip();
-      context.fillStyle = PAPER;
-      context.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
-      for (const person of ordered) {
-        const [dx, dy] = [person.x - cx, person.y - person.size / 2 - cy];
-        const far = Math.hypot(dx, dy) / radius;
-        if (far > 1.1) continue;
-        const swell = 1 + 0.75 * Math.max(0, 1 - far * far);
-        const wrong = person.code === "H";
-        if (wrong && far < 0.95) harmed++;
-        const size = person.size * swell * 1.12;
-        this.put(person, cx + dx * swell, cy + dy * swell + size / 2, size, wrong ? 1 : 0, wrong ? 1 : 0.5);
-      }
-      context.restore();
-      this.options.onLens!(cx, cy, radius, harmed);
+    for (const { code, phase, x, y, size, colour, alpha } of this.people.toSorted((a, b) => a.y - b.y)) {
+      const put = (row: number, opacity: number) => {
+        if (opacity < 0.02) return;
+        context.globalAlpha = opacity;
+        context.drawImage(sheet!, 0, row * (TALL + GAP), wide, TALL, x - (size * WIDE) / 2, y - size, size * WIDE, size);
+      };
+      if (colour < 0.98) put(recalled && code === "H" ? HARMED : REFUSED, alpha);
+      put(APPROVED + (Math.floor(phase * 10) % 3), alpha * colour);
     }
     context.globalAlpha = 1;
   }

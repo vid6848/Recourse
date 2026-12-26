@@ -54,6 +54,30 @@ def test_refuses_anything_else(old, new):
         parse(GOOD.replace(old, new))
 
 
+def together(*faults):
+    return parse("kind: combined\nfaults:\n" + "".join(f"  - {{ {fault} }}\n" for fault in faults))
+
+
+MARCH = "window: { from: 2026-03-01T00:00:00Z, to: 2026-04-01T00:00:00Z }"
+APRIL = "window: { from: 2026-04-01T00:00:00Z, to: 2026-05-01T00:00:00Z }"
+INCOME = "kind: unit_error, field: income, correction: { multiply_by: 12 }"
+CUTOFF = "kind: wrong_cutoff, correction: { set_cutoff: 0.5 }"
+
+
+def test_faults_can_be_combined_unless_their_order_would_matter():
+    assert len(together(f"{INCOME}, {MARCH}", f"{CUTOFF}, {MARCH}").faults) == 2
+    assert together(f"{INCOME}, {MARCH}", f"{INCOME}, {APRIL}")
+    assert together(f"{INCOME}, {MARCH}, where: {{ supplier: A }}", f"{INCOME}, {MARCH}, where: {{ supplier: B }}")
+    swap = "kind: swapped_fields, fields: [income, loan_amount]"
+    for clash in (INCOME, f"{INCOME}, where: {{ supplier: B }}", swap):
+        with pytest.raises(ValueError, match="same income"):
+            together(f"{INCOME}, {MARCH}", f"{clash}, {MARCH}")
+    with pytest.raises(ValueError):
+        together(f"{INCOME}, {MARCH}")
+    with pytest.raises(ValueError):
+        together(f"{INCOME}, {MARCH}", f"kind: combined, faults: [{{ {INCOME}, {MARCH} }}, {{ {CUTOFF}, {MARCH} }}]")
+
+
 def test_readme_example_is_valid():
     readme = (Path(__file__).parent.parent / "README.md").read_text()
     assert parse(readme.split("```yaml\n")[1].split("```")[0]).field == "income"

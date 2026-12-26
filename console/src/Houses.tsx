@@ -31,23 +31,6 @@ const pine = (x: number, height: number, key: number) => (
   <path key={key} className="pine" d={`M${x} ${-height}l${height * 0.2} ${height * 0.38}h${-height * 0.09}l${height * 0.17} ${height * 0.44}h${-height * 0.23}V0h${-height * 0.1}v${-height * 0.18}h${-height * 0.23}l${height * 0.17} ${-height * 0.44}h${-height * 0.09}z`} />
 );
 
-const ROOFS = ["gable", "hip", "gable", "barn"] as const;
-const STREET: Look[] = [];
-for (let x = 20, at = 0; x < 1960; at++) {
-  const width = 74 + ((at * 37) % 46);
-  STREET.push({ x, width, height: 52 + ((at * 53) % 50), roof: ROOFS[at % 4], tone: ((at * 2) % 3 + 1) as Look["tone"], at });
-  x += width + 26 + ((at * 29) % 44);
-}
-
-export function Street() {
-  return (
-    <svg className="street" viewBox="0 -170 1960 170" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-      {STREET.map((house) => pine(house.x + house.width + 14, 46 + ((house.at * 31) % 44), house.at))}
-      {STREET.map((house) => <House key={house.at} {...house} />)}
-    </svg>
-  );
-}
-
 /** Green hills, a white farmhouse and a red barn. */
 export function Vermont() {
   return (

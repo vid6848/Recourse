@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export type Rings = { exposed: number; touched: number; changed: number; harmed: number; "cannot tell": number };
 
-export type Fault = {
+export type Single = {
   kind: "unit_error" | "swapped_fields" | "wrong_cutoff" | "wrong_model" | "bad_training";
   field?: string;
   fields?: string[];
@@ -10,6 +10,10 @@ export type Fault = {
   window: { from: string; to: string };
   correction?: { multiply_by?: number; set_cutoff?: number; use_model?: string };
 };
+
+export type Fault = Single | { kind: "combined"; faults: Single[] };
+
+export const parts = (fault: Fault) => (fault.kind === "combined" ? fault.faults : [fault]);
 
 export type Job = {
   kind: "replay" | "send";
@@ -39,6 +43,7 @@ export type Case = {
 
 export type Overview = {
   answers: { supplier: string | null; answer: string; count: number }[];
+  dismissed: { by: string; change: string; reason: string }[];
   cases: { id: number; proposed_by: string; opened_at: string; closed_at: string | null; kind: Fault["kind"] }[];
 };
 
@@ -56,9 +61,9 @@ type Release = { kind: "model" | "cutoff"; old: string | number; new: string | n
 export type Alarm = {
   name: string;
   about: (Shift | Release) & { start: string; end: string };
-  ai_faults: Fault[];
+  ai_faults: Single[];
   ai_intended: string | null;
-  rule_faults: Fault[];
+  rule_faults: Single[];
 };
 
 export type Investigation = {

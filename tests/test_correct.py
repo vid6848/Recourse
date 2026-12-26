@@ -18,23 +18,23 @@ def capsule(**change):
 
 def test_unit_error_changes_only_its_field():
     before = capsule()
-    inputs, models, cutoff = correct(MONTHLY, before, adapter)
+    inputs, models, cutoff = correct([MONTHLY], before, adapter)
     assert inputs == before["inputs"] | {"income": 60.0}
     assert (models, cutoff) == (["a" * 64], 0.65)
     assert before["inputs"]["income"] == 5.0
 
 
 def test_missing_value_stays_missing():
-    assert correct(MONTHLY, capsule(income=None), adapter)[0]["income"] is None
+    assert correct([MONTHLY], capsule(income=None), adapter)[0]["income"] is None
 
 
 def test_impossible_correction_is_an_error():
     with pytest.raises(ValueError):
-        correct(MONTHLY, capsule(income=9e11), adapter)
+        correct([MONTHLY], capsule(income=9e11), adapter)
 
 
 def test_cutoff_and_model():
     fault = parse(WINDOW + "kind: wrong_cutoff\ncorrection: { set_cutoff: 0.5 }")
-    assert correct(fault, capsule(), adapter)[2] == 0.5
+    assert correct([fault], capsule(), adapter)[2] == 0.5
     fault = parse(WINDOW + f"kind: wrong_model\ncorrection: {{ use_model: {'b' * 64} }}")
-    assert correct(fault, capsule(), adapter)[1] == ["b" * 64]
+    assert correct([fault], capsule(), adapter)[1] == ["b" * 64]
