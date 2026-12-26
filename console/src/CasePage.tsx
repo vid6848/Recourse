@@ -1,0 +1,202 @@
+import { useState } from "react";
+import { type Case, type Demo, type Job, post, useAction, useLive } from "./api.ts";
+import { Glass } from "./Glass.tsx";
+import { Orb, type RingName } from "./Orb.tsx";
+import { cause, fix, number, people, when } from "./words.ts";
+
+const MEANING: [RingName, string][] = [
+  ["exposed", "decided while the fault was live"],
+  ["touched", "had inputs or settings that really differed"],
+  ["changed", "get a different answer when replayed"],
+  ["harmed", "were turned down and should not have been"],
+];
+
+const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+
+function headline(one: Case, harmed: number) {
+  if (one.replayed < one.exposed) return `Replaying ${number(one.replayed)} of ${number(one.exposed)} decisions`;
+  if (!harmed) return "This fault harmed nobody";
+  return `${people(harmed)} ${harmed === 1 ? "was" : "were"} wrongly turned down`;
+}
+
+function Approve({ one, reload }: { one: Case; reload: () => Promise<void> }) {
+  const [by, setBy] = useState("");
+  const { busy, error, run } = useAction();
+  const approve = () =>
+    run(async () => {
+      await post(`/v1/cases/${one.id}/approvals`, { by, list: one.list });
+      setBy("");
+      await reload();
+    });
+  const missing = Math.max(0, one.approvals_needed - one.approved_by.length);
+  const ready = one.replayed === one.exposed;
+
+  return (
+    <Glass as="section" className="approval" id="approve" aria-label="Approval">
+      <h2>{!ready ? "Approval opens after the replay" : missing ? "Two people must approve" : "Approved by two people"}</h2>
+      <ul className="owed">
+        {one.remedies.map(({ action, owed }) => (
+          <li key={action}>
+            <b>{number(owed)}</b> {action === "reconsider" ? "offers to reconsider the application" : "cases for a specialist to review"}
+          </li>
+        ))}
+      </ul>
+      <ol className="seats">
+        {one.approved_by.map((name) => <li key={name} className="taken">{name}</li>)}
+        {Array.from({ length: missing }, (_, index) => <li key={index}>Waiting for {index || one.approved_by.length ? "a second person" : "a first person"}</li>)}
+      </ol>
+      {ready && missing > 0 && one.remedies.length > 0 && (
+        <form onSubmit={(event) => { event.preventDefault(); void approve(); }}>
+          <label htmlFor="approver">Your name</label>
+          <div className="row">
+            <input id="approver" value={by} onChange={(event) => setBy(event.target.value)} autoComplete="off" maxLength={100} />
+            <button className="primary" disabled={busy || !by.trim()}>{busy ? "Approving" : "Approve repairs"}</button>
+          </div>
+          <p className="quiet">
+            <span className="name">{one.proposed_by}</span> opened this case and cannot approve it. Names are typed, not checked, because
+            there is no login yet.
+          </p>
+        </form>
+      )}
+      {error && <p className="failed" role="alert">{error}</p>}
+    </Glass>
+  );
+}
+
+function state(job: Job, alive: string[] | undefined) {
+  if (job.done) return "done";
+  if (!job.worker) return "waiting";
+  return job.claim_ended || (alive && !alive.includes(job.worker)) ? "lost" : "working";
+}
+
+function Batches({ jobs, demo }: { jobs: Job[]; demo: Demo | null }) {
+  const states = jobs.map((job) => state(job, demo?.workers));
+  const working = jobs.filter((_, index) => states[index] === "working");
+  const lost = jobs.filter((_, index) => states[index] === "lost");
+  return (
+    <>
+      <ol className="batches" aria-label="Batches of repairs">
+        {states.map((each, index) => <li key={jobs[index].first} className={each}><span>{each}</span></li>)}
+      </ol>
+      <p aria-live="polite">
+        {lost.length > 0
+          ? `${lost.map((job) => job.worker).join(" and ")} died in the middle of a batch. Another worker takes it over in a few seconds.`
+          : working.length
+            ? `${working.map((job) => job.worker).join(" and ")} ${working.length === 1 ? "is" : "are"} sending.`
+            : states.every((each) => each === "done")
+              ? "Every batch is finished."
+              : "Waiting for a worker."}
+      </p>
+    </>
+  );
+}
+
+function Proof({ one, demo }: { one: Case; demo: Demo | null }) {
+  const [result, setResult] = useState<{ accepted: boolean; said: string } | null>(null);
+  const verifying = useAction();
+  const editing = useAction();
+  const path = `/demo/cases/${one.id}`;
+  const verify = () => verifying.run(async () => setResult(await post(`${path}/verify`)));
+  const edit = () =>
+    editing.run(async () => {
+      await post(`${path}/edit`);
+      setResult(null);
+    });
+
+  if (!one.closed_at) {
+    return (
+      <>
+        <h2>Proof comes when the case closes</h2>
+        <p>It closes by itself after the last repair is sent.</p>
+      </>
+    );
+  }
+  return (
+    <>
+      <h2>Proof that anyone can check</h2>
+      <p>The evidence file names the approvers but nobody who applied. A separate program recounts it and checks each entry against the signed log.</p>
+      <p className="row">
+        <a className="button" href={`/v1/cases/${one.id}/evidence`} download={`evidence-${one.id}.json`}>Download the evidence</a>
+        <a className="button" href="/v1/log/key" download="log.pub">Download the public key</a>
+      </p>
+      {demo ? (
+        <div className="sheet check">
+          <div className="row">
+            <button className="primary" onClick={verify} disabled={verifying.busy}>{verifying.busy ? "Verifying" : "Verify the evidence"}</button>
+            <button onClick={edit} disabled={editing.busy}>{demo.edited ? "Put the record back" : "Secretly edit an old record"}</button>
+          </div>
+          {demo.edited && <p>Decision {number(demo.edited)} now says approved. It really said denied.</p>}
+          {result && (
+            <div className={result.accepted ? "accepted" : "rejected"} role="status">
+              <strong>{result.accepted ? "Accepted" : "Rejected"}</strong>
+              <pre>{result.said}</pre>
+            </div>
+          )}
+          {(verifying.error ?? editing.error) && <p className="failed" role="alert">{verifying.error ?? editing.error}</p>}
+          <p className="quiet">The demo runs the verifier for you. A real auditor runs it on their own computer, with a key and a checkpoint they saved earlier.</p>
+        </div>
+      ) : (
+        <p>Then run <code>./check -key log.pub evidence-{one.id}.json</code> on another computer.</p>
+      )}
+    </>
+  );
+}
+
+export function CasePage({ id, demo }: { id: string; demo: Demo | null }) {
+  const { data: one, error, reload } = useLive<Case>(`/v1/cases/${id}`);
+  const [focus, setFocus] = useState<RingName | null>(null);
+
+  if (!one) {
+    return (
+      <main className="case-missing">
+        <h1>{error ? "This case cannot be shown" : `Opening case ${id}`}</h1>
+        {error && <p className="lead">{error.message}</p>}
+        <a className="button" href="#/">Back to the overview</a>
+      </main>
+    );
+  }
+
+  const owed = one.remedies.reduce((sum, each) => sum + each.owed, 0);
+  const sent = one.remedies.reduce((sum, each) => sum + each.sent, 0);
+  const harmed = one.remedies.find(({ action }) => action === "reconsider")?.owed ?? 0;
+  const sending = one.jobs.filter(({ kind }) => kind === "send");
+  const waiting = one.replayed === one.exposed && owed > 0 && one.approved_by.length < one.approvals_needed;
+
+  return (
+    <main className="case">
+      <div className="stage"><Orb rings={one.rings} exposed={one.exposed} focus={focus} /></div>
+      <div className="chapters">
+        <section className="chapter find">
+          <h1>{headline(one, harmed)}</h1>
+          <p className="lead">{cause(one.fault)} {fix(one.fault)}</p>
+          <dl className="legend">
+            {MEANING.map(([name, meaning]) => (
+              <div key={name} className={`of-${name}`} onPointerEnter={() => setFocus(name)} onPointerLeave={() => setFocus(null)}>
+                <dt>{number(name === "exposed" ? one.exposed : one.rings[name])}</dt>
+                <dd>{meaning}</dd>
+              </div>
+            ))}
+          </dl>
+          {one.rings["cannot tell"] > 0 && (
+            <p>
+              {number(one.rings["cannot tell"])} cannot be judged and go to a person:{" "}
+              {Object.entries(one.reasons).map(([why, count]) => `${why} (${number(count)})`).join(", ")}.
+            </p>
+          )}
+          {waiting && <button className="primary" onClick={() => goTo("approve")}>Review the repairs</button>}
+          <p className="quiet">Case {one.id}, opened by <span className="name">{one.proposed_by}</span>. Fault window: {when(one.fault.window.from, one.fault.window.to)}.</p>
+        </section>
+
+        <div className="chapter decide"><Approve one={one} reload={reload} /></div>
+
+        <section className="chapter send">
+          <h2>{sending.length ? `${number(sent)} of ${number(owed)} repairs sent` : "Nothing is sent before approval"}</h2>
+          {sending.length > 0 ? <Batches jobs={sending} demo={demo} /> : <p>Each repair carries its own key, so a crash cannot repair the same person twice.</p>}
+        </section>
+
+        <section className="chapter prove"><Proof one={one} demo={demo} /></section>
+      </div>
+      {error && <p className="failed floating" role="alert">{error.message}</p>}
+    </main>
+  );
+}

@@ -15,7 +15,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict, Field
 
-from recourse import keys, log as audit, model, schema
+from recourse import console, keys, log as audit, model, schema
 from recourse.settings import DATABASE_URL, adapter, secret
 from recourse.vault import Vault
 
@@ -41,7 +41,7 @@ class Application(BaseModel):
     inputs: adapter.Input
 
 
-def create_app(database_url: str, model_sha256: str, cutoff: float) -> FastAPI:
+def create_app(database_url: str, model_sha256: str, cutoff: float, ask=None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
         with ConnectionPool(
@@ -61,6 +61,8 @@ def create_app(database_url: str, model_sha256: str, cutoff: float) -> FastAPI:
             yield
 
     app = FastAPI(title="Recourse", lifespan=lifespan)
+    console.protect(app)
+    app.include_router(console.routes(database_url, lambda: app.state.vault, ask))
 
     @app.exception_handler(psycopg.Error)
     def database_failed(request, error):
@@ -110,6 +112,8 @@ def create_app(database_url: str, model_sha256: str, cutoff: float) -> FastAPI:
 
 
 def from_env() -> FastAPI:
-    return create_app(
+    app = create_app(
         DATABASE_URL, os.environ["RECOURSE_MODEL"], float(os.environ.get("RECOURSE_CUTOFF", "0.5"))
     )
+    console.serve_pages(app)
+    return app

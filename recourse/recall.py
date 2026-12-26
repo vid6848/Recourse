@@ -104,12 +104,15 @@ def recall(conn, vault, fault: Fault, adapter, skip: bool = True, case_id=None, 
 
 
 def rings(results: list[Result]) -> dict[str, int]:
+    return nested(Counter(result.ring for result in results))
+
+
+def nested(count: Counter) -> dict[str, int]:
     """Each ring includes the ones inside it. "Cannot tell" is counted separately."""
-    count = Counter(result.ring for result in results)
     harmed = count["harmed"]
     changed = harmed + count["changed"]
     return {
-        "exposed": len(results),
+        "exposed": count.total(),
         "touched": changed + count["touched"],
         "changed": changed,
         "harmed": harmed,

@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from recourse.settings import DATABASE_URL
 
-DESK_URL = DATABASE_URL.rsplit("/", 1)[0] + "/recourse_desk"
+DESK_URL = os.environ.get("DESK_DATABASE_URL", DATABASE_URL.rsplit("/", 1)[0] + "/recourse_desk")
 IGNORES_REPEATS = os.environ.get("DESK_IGNORES_REPEATS", "yes") != "no"
 DELAY = float(os.environ.get("DESK_DELAY_SECONDS", "0"))  # between acting and replying
 

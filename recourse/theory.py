@@ -109,6 +109,13 @@ def fields_of(fault: UnitError | SwappedFields) -> list[str]:
     return fault.fields if isinstance(fault, SwappedFields) else [fault.field]
 
 
+def explains(fault: Fault, alarm: Shift | Release) -> bool:
+    """Whether this fault is about what the alarm noticed."""
+    if isinstance(alarm, Release):
+        return fault.kind == f"wrong_{alarm.kind}" and fault.window.start == alarm.start
+    return fault.where is not None and fault.where.supplier == alarm.supplier and alarm.field in fields_of(fault)
+
+
 SIMPLE = (1000, 100, 52, 26, 24, 12, 4, 0.25, 1 / 12, 0.01, 0.001)  # common unit mistakes
 
 

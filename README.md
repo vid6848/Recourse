@@ -4,7 +4,9 @@
 
 When a company finds out its AI was wrong, rolling back the model fixes tomorrow's decisions. The people it wrongly rejected yesterday stay rejected. Recourse finds them, works out what the answer should have been, repairs each case with human approval, and leaves proof that anyone can check.
 
-> **Status: early build.** Recording decisions, replaying them, finding who a known fault harmed, sending approved remedies to a simulated bank, proving it afterwards and suggesting what broke all work ([results](#results-so-far), [try it](#run-it)). There is no login or console yet. Numbers marked *target* are goals.
+> **Status: early build.** Recording decisions, replaying them, finding who a known fault harmed, sending approved remedies to a simulated bank, proving it afterwards and suggesting what broke all work ([results](#results-so-far), [try it](#run-it)). A web console covers the whole recall. There is no login yet. Numbers marked *target* are goals.
+
+![One case in the console: 1,053 decisions exposed, 1,005 touched, 410 changed and 409 people wrongly turned down](docs/console.jpg)
 
 ## Why this matters
 
@@ -104,6 +106,8 @@ correction: { multiply_by: 12 }
 **Audit log.** Each decision's fingerprint and each case event go into a Merkle tree, a structure in which editing an old entry changes the root hash. The entry is saved in the same transaction as the change it describes. The vault signs a checkpoint: the log's size and root hash.
 
 **Evidence file.** One file per closed case holds the fault, each decision's number and ring, the approvals, the remedies sent and a proof that each entry is in the signed log. It names the approvers and holds no application IDs or inputs. The verifier is written in Go, shares no code with the system it checks, and recounts the rings itself.
+
+**Console.** The investigation page puts the AI's answer beside the rules' answer for each alarm, and warns when they disagree. The case page shows the four rings as circles whose areas match the counts, then the approvals, the repairs being sent and the evidence. It answers this computer only and refuses changes requested by other websites.
 
 **Earlier checkpoints.** An operator who controls the database and the vault could rewrite the log and sign it again. The verifier catches this only if you give it a checkpoint you saved before the change. Checkpoints are published by hand in [recourse-checkpoints](https://github.com/vid6848/recourse-checkpoints). The operator owns that repository too, so an auditor should keep their own copies.
 
@@ -320,12 +324,24 @@ The third row covers cases such as a proposer approving their own case, a remedy
 
 ## Demo
 
-1. Loan decisions flow in, then the income feed quietly breaks.
-2. The monitor fires, and the investigator tests its theories.
-3. The rings narrow from everyone exposed to the people harmed.
-4. A replay worker is killed, and the run continues.
-5. Two people approve the remedies.
-6. One old record is edited, and the verifier fails.
+You need everything in [Run it](#run-it) up to the `curl` line, plus [Node.js](https://nodejs.org) 22.12 or later:
+
+```bash
+npm --prefix console install
+npm --prefix console run build
+uv run python -m faultlab.demo data/vermont.csv
+```
+
+Open http://127.0.0.1:8000 and click through it:
+
+1. Send the healthy applications, then break supplier B's income feed.
+2. Check for problems. The monitor fires, and the AI's and the rules' answers appear.
+3. Open a case. The rings narrow from the 1,053 people exposed to the 409 harmed.
+4. Approve the repairs under two other names.
+5. Kill a worker while the repairs go out. Another one takes over its batch.
+6. Verify the evidence, edit an old record, and watch the verifier reject it.
+
+The demo uses two databases of its own and empties them each time it starts. No AI model runs: the AI's answer is a real reply saved from a scored run on the same applications, and code tests it again on the new records. Rounded figures in the reply can differ slightly from the page. The buttons that break things exist only in this demo server.
 
 ## Run it
 
@@ -339,6 +355,8 @@ curl -L -o data/vermont.csv 'https://ffiec.cfpb.gov/v2/data-browser-api/view/csv
 export RECOURSE_MODEL=$(uv run python -m recourse.train_mortgage data/vermont.csv)
 uv run uvicorn --factory recourse.api:from_env
 ```
+
+If you built the console as shown in [Demo](#demo), it is at http://127.0.0.1:8000. It uses the rules only and never contacts the AI model.
 
 In a second terminal, send the 6,985 held-out applications, replay every recorded decision and run the tests:
 

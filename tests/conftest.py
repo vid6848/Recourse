@@ -67,5 +67,5 @@ def client(conn, model_body):
     from recourse.api import create_app
 
     sha256 = model.save(conn, model_body)
-    with TestClient(create_app(TEST_URL, sha256, cutoff=0.5)) as test_client:
+    with TestClient(create_app(TEST_URL, sha256, cutoff=0.5), base_url="http://127.0.0.1") as test_client:
         yield test_client

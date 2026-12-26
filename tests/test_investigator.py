@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from recourse.investigator import TURNS, investigate, joined, question, with_rules
+from recourse.investigator import TURNS, investigate, joined, question, report, with_rules
 from recourse.monitor import alarms
 from recourse.settings import adapter
 from test_theory import FIELD, START, fraction, history
@@ -97,3 +97,27 @@ def test_a_streamed_reply_is_joined_and_a_cut_one_is_an_error():
     assert joined([*lines, "", 'data: {"choices": []}', "data: [DONE]"]) == '{"a": 1}'
     with pytest.raises(ConnectionError):
         joined(lines)
+
+
+def judged(ask):
+    rows = history(fraction)
+    whole = report(rows, [], alarms(None, rows, adapter), NOTES, ask)
+    (alarm,) = whole["alarms"]
+    return whole, alarm
+
+
+def test_the_rules_are_shown_beside_an_ai_that_calls_a_fault_intended():
+    """This was the AI's only kind of mistake on New Hampshire, so a person must see both answers."""
+    whole, alarm = judged(lambda messages: json.dumps({"explanations": [say("not_a_fault", note=1)]}))
+    assert alarm["ai_intended"] == "note 1: because" and alarm["ai_faults"] == []
+    assert [fault["correction"] for fault in alarm["rule_faults"]] == [{"multiply_by": 100}]
+    assert whole["ai_problem"] is None
+
+
+def test_the_rules_still_answer_without_the_ai():
+    def silent(messages):
+        raise ConnectionError
+
+    for ask, problem in ((None, "The AI was not asked."), (silent, "The AI did not answer.")):
+        whole, alarm = judged(ask)
+        assert whole["ai_problem"] == problem and alarm["rule_faults"] and not alarm["ai_intended"]
