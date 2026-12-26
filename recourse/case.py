@@ -7,7 +7,7 @@ Run: uv run python -m recourse.case open fault.yaml --by asha
 import argparse
 import hashlib
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -17,6 +17,7 @@ from psycopg.errors import UniqueViolation
 from recourse import jobs, keys, log, model
 from recourse.fault import BadTraining, WrongModel, parse, parts
 from recourse.recall import EXPOSED, nested, scope
+from recourse.remedy import ACTIONS
 from recourse.settings import DATABASE_URL, secret
 from recourse.vault import Vault
 
@@ -71,6 +72,42 @@ def list_sha256(conn, case_id: int) -> str:
     return hashlib.sha256(repr(rows).encode()).hexdigest()
 
 
+# Every decision this case would repair, and the other approved case that already does.
+MINE = """
+WITH mine AS (
+    SELECT r.seq, r.application_id, a.action, repair.case_id AS other
+    FROM case_result AS r
+    JOIN unnest(%(rings)s::text[], %(actions)s::text[]) AS a (ring, action) USING (ring)
+    LEFT JOIN repair ON repair.seq = r.seq AND repair.action = a.action AND repair.case_id <> %(case)s
+    WHERE r.case_id = %(case)s
+)
+"""
+
+
+def leave_to_others(conn, case_id: int) -> int:
+    """Take people off the list if another approved case already repairs every decision they would be repaired for here."""
+    dropped = defaultdict(list)
+    for seq, action, other in conn.execute(
+        MINE + """
+        DELETE FROM remedy USING mine
+        WHERE remedy.case_id = %(case)s AND mine.seq = remedy.seq AND mine.action = remedy.action AND mine.other IS NOT NULL
+          AND (remedy.application_id IS NULL OR (remedy.application_id, remedy.action) NOT IN (
+              SELECT application_id, action FROM mine WHERE other IS NULL AND application_id IS NOT NULL
+          ))
+        RETURNING remedy.seq, remedy.action, mine.other
+        """,
+        scope_of(case_id),
+    ):
+        dropped[other].append((seq, action))
+    for other, owed in sorted(dropped.items()):
+        log.append_event(conn, case_id, "dropped", other=other, owed=sorted(owed))
+    return sum(map(len, dropped.values()))
+
+
+def scope_of(case_id: int) -> dict:
+    return {"case": case_id, "rings": list(ACTIONS), "actions": list(ACTIONS.values())}
+
+
 def approvals(conn, case_id: int) -> int:
     """How many people approved the list as it is now."""
     return conn.execute(
@@ -83,6 +120,7 @@ def approve(conn, case_id: int, name: str, seen_sha256: str) -> int:
     """Record one approval and return how many there are. The last one needed starts the sending."""
     name = person(name)
     with conn.transaction():
+        conn.execute("LOCK TABLE repair IN SHARE ROW EXCLUSIVE MODE")  # one approval at a time, so two cases cannot both take a person
         row = conn.execute("SELECT proposed_by, closed_at FROM recall_case WHERE id = %s FOR UPDATE", (case_id,)).fetchone()
         if row is None:
             raise Refused("no such case")
@@ -97,21 +135,29 @@ def approve(conn, case_id: int, name: str, seen_sha256: str) -> int:
             raise Refused("the case is closed")
         if seen_sha256 != list_sha256(conn, case_id):
             raise Refused("the list is not the one you were shown")
-        saved = conn.execute(
-            """
-            INSERT INTO approval (case_id, proposed_by, person, list_sha256) VALUES (%s, %s, %s, %s)
-            ON CONFLICT (case_id, person) DO UPDATE
-            SET list_sha256 = excluded.list_sha256, approved_at = now()
-            WHERE approval.list_sha256 <> excluded.list_sha256
-            """,
-            (case_id, row[0], name, seen_sha256),
-        )
-        if saved.rowcount == 0:
-            raise Refused("this person has already approved")
-        count = approvals(conn, case_id)
-        if count == APPROVALS_NEEDED:
-            jobs.add(conn, case_id, "send", [seq for seq, _ in owed])
-        log.append_event(conn, case_id, "approved", by=name, covers=log.covers(owed))
+        gone = leave_to_others(conn, case_id)
+        if not gone:
+            saved = conn.execute(
+                """
+                INSERT INTO approval (case_id, proposed_by, person, list_sha256) VALUES (%s, %s, %s, %s)
+                ON CONFLICT (case_id, person) DO UPDATE
+                SET list_sha256 = excluded.list_sha256, approved_at = now()
+                WHERE approval.list_sha256 <> excluded.list_sha256
+                """,
+                (case_id, row[0], name, seen_sha256),
+            )
+            if saved.rowcount == 0:
+                raise Refused("this person has already approved")
+            count = approvals(conn, case_id)
+            if count == APPROVALS_NEEDED:
+                conn.execute(
+                    MINE + "INSERT INTO repair (seq, action, case_id) SELECT seq, action, %(case)s FROM mine WHERE other IS NULL",
+                    scope_of(case_id),
+                )
+                jobs.add(conn, case_id, "send", [seq for seq, _ in owed])
+            log.append_event(conn, case_id, "approved", by=name, covers=log.covers(owed))
+    if gone:  # only now, because the shorter list must be saved
+        raise Refused(f"{gone} of these repairs already belong to another case, so they were taken off. Check the shorter list and approve again")
     return count
 
 
@@ -187,6 +233,15 @@ def status(conn, case_id: int) -> dict:
             {"action": action, "owed": owed, "sent": sent}
             for action, owed, sent in conn.execute(
                 "SELECT action, count(*), count(sent_at) FROM remedy WHERE case_id = %s GROUP BY 1 ORDER BY 1", (case_id,)
+            )
+        ],
+        "elsewhere": [
+            {"case": event["other"], "count": len(event["owed"])}
+            for event in (
+                json.loads(entry)
+                for (entry,) in conn.execute(
+                    "SELECT entry FROM log WHERE case_id = %s AND entry LIKE %s ORDER BY position", (case_id, '{"kind": "dropped"%')
+                )
             )
         ],
         "approved_by": [

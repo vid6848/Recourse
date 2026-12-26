@@ -87,6 +87,21 @@ CREATE TABLE IF NOT EXISTS remedy (
 );
 CREATE INDEX IF NOT EXISTS remedy_by_case ON remedy (case_id, seq);
 
+-- Which approved case repairs each decision. The key stops two cases from repairing the same one.
+CREATE TABLE IF NOT EXISTS repair (
+    seq     bigint NOT NULL REFERENCES capsule (seq),
+    action  text NOT NULL,
+    case_id bigint NOT NULL REFERENCES recall_case,
+    PRIMARY KEY (seq, action)
+);
+-- Cases approved before this table existed. The rings and actions are those in recourse/remedy.py.
+INSERT INTO repair (seq, action, case_id)
+SELECT seq, CASE ring WHEN 'harmed' THEN 'reconsider' ELSE 'specialist' END, min(case_id)
+FROM case_result
+WHERE ring IN ('harmed', 'cannot tell') AND case_id IN (SELECT case_id FROM job WHERE kind = 'send')
+GROUP BY seq, ring
+ON CONFLICT DO NOTHING;
+
 -- The database itself refuses the proposer, an unknown case and a second vote from one person.
 CREATE TABLE IF NOT EXISTS approval (
     case_id     bigint NOT NULL,

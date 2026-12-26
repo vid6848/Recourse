@@ -189,7 +189,20 @@ def test_a_signed_case_that_broke_the_rules_is_rejected(verify):
         events[i] |= fields
         return events
 
+    left = [[3, "specialist"]]
+    dropped = {"kind": "dropped", "other": 7, "owed": owed[:1]}
+    votes = [{"kind": "approved", "by": by, "covers": covers(left)} for by in ("ravi", "meera")]
+    shared = [*good[:3], dropped, *votes, *good[5:]]  # another case already repairs the first person
+    accepted, text = verify(signed_case(shared))
+    assert accepted and "Left to case 7, which already repairs them: 1" in text, text
+
     broken = {
+        "left to itself": [*good[:3], dropped | {"other": 1}, *votes, *good[5:]],
+        "left to no case": [*good[:3], dropped | {"other": 0}, *votes, *good[5:]],
+        "left out, but not owed": [*good[:3], dropped | {"owed": [[2, "reconsider"]]}, *votes, *good[5:]],
+        "left out without a new vote": [*good[:4], dropped, *good[5:]],
+        "left out after sending began": [*good[:6], dropped | {"owed": owed[1:]}, good[6]],
+        "left out nobody": [*good[:3], dropped | {"owed": []}, *good[3:]],
         "proposer approved": changed(3, by="asha"),
         "one person approved twice": changed(3, by="ravi"),
         "approved another list": changed(3, covers=covers(owed[:1])),
