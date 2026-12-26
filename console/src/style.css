@@ -1,6 +1,5 @@
 /* Vermont pine, mint, sunflower and lilac. The rainbow is kept for people who got a yes. */
 :root {
-  --font-display: "Special Gothic Expanded One", ui-sans-serif, sans-serif;
   --font-body: "Special Gothic Variable", ui-sans-serif, sans-serif;
   --font-code: ui-monospace, "SF Mono", Menlo, monospace;
 
@@ -46,9 +45,9 @@ body {
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
 }
-h1, h2 { margin: 0; font-family: var(--font-display); font-weight: 400; text-wrap: balance; overflow-wrap: break-word; font-variant-numeric: lining-nums; }
-h1 { font-size: clamp(2.3rem, 5.4vw, 5rem); line-height: 1; letter-spacing: -0.02em; }
-h2 { font-size: clamp(1.4rem, 2.4vw, 2rem); line-height: 1.08; letter-spacing: -0.015em; }
+h1, h2 { margin: 0; font-weight: 700; font-stretch: 88%; text-wrap: balance; overflow-wrap: break-word; font-variant-numeric: lining-nums; }
+h1 { font-size: clamp(2.9rem, 6.6vw, 6.25rem); line-height: 0.95; letter-spacing: -0.03em; }
+h2 { font-size: clamp(1.6rem, 2.7vw, 2.25rem); line-height: 1.08; letter-spacing: -0.015em; }
 h3 { margin: 0; font-size: 1.0625rem; font-weight: 600; }
 p { margin: 0; max-width: 62ch; text-wrap: pretty; }
 a { color: inherit; text-underline-offset: 0.2em; text-decoration-color: var(--grey); }
@@ -121,7 +120,7 @@ label { font-weight: 600; }
 .bar a { white-space: nowrap; padding: 0.55rem 1.05rem; border-radius: 999px; text-decoration: none; font-weight: 500; transition: background-color 160ms; }
 .bar a:hover { background: oklch(from var(--ink) l c h / 0.08); }
 .bar a[aria-current] { background: var(--ink); color: var(--white); }
-.bar .wordmark { font-family: var(--font-display); font-weight: 400; font-size: 1rem; }
+.bar .wordmark { font-weight: 700; font-stretch: 88%; font-size: 1rem; }
 .dock { position: fixed; inset-inline: 0; bottom: 1rem; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 1rem; width: max-content; max-width: calc(100% - 2rem); margin-inline: auto; padding: 0.5rem 0.6rem 0.5rem 1.25rem; font-variant-numeric: tabular-nums; }
 .dock > span { padding-block: 0.6rem; }
 .dock > span:last-child { padding-right: 0.65rem; }
@@ -153,7 +152,7 @@ blockquote { margin: 0; padding: 1rem 1.15rem; border-radius: 0.8rem; background
 .notes .cited { color: var(--ink); }
 .notes .cited span { font-weight: 600; }
 .open-case .row { max-width: 34rem; }
-.open-case h3 { font: 400 1.7rem/1.2 var(--font-display); }
+.open-case h3 { font: 700 1.7rem/1.2 var(--font-body); }
 fieldset { display: grid; gap: 0.5rem; margin: 0; padding: 0; border: 0; }
 fieldset label { font-weight: 400; }
 
@@ -165,12 +164,12 @@ fieldset label { font-weight: 400; }
 .chapter { min-height: 92svh; display: grid; align-content: center; justify-items: start; gap: 1.4rem; padding-block: 3rem; }
 .legend { display: grid; width: 100%; margin: 0.5rem 0; }
 .legend div { display: grid; grid-template-columns: 6.5rem 1fr; align-items: baseline; gap: 1.25rem; padding-block: 0.6rem; border-top: 1px solid var(--line); }
-.legend dt { font: 400 1.9rem/1.1 var(--font-display); font-variant-numeric: lining-nums; text-align: right; }
+.legend dt { font: 700 1.9rem/1.1 var(--font-body); font-variant-numeric: lining-nums; text-align: right; }
 .legend dd { margin: 0; }
 .approval { --reach: 0rem; display: grid; gap: 1.25rem; width: calc(100% + var(--reach)); margin-left: calc(-1 * var(--reach)); padding: clamp(1.5rem, 3vw, 2.5rem); padding-left: calc(clamp(1.5rem, 3vw, 2.5rem) + var(--reach)); }
 .approval form { display: grid; gap: 0.7rem; }
 .owed, .seats, .batches { list-style: none; margin: 0; padding: 0; }
-.owed b { font: 400 1.6rem/1.2 var(--font-display); font-variant-numeric: lining-nums; margin-right: 0.3rem; }
+.owed b { font: 700 1.6rem/1.2 var(--font-body); font-variant-numeric: lining-nums; margin-right: 0.3rem; }
 .seats { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; }
 .seats li { padding: 0.85rem 1rem; border-radius: 0.9rem; border: 1px dashed var(--soft); color: var(--soft); }
 .seats .taken { border: 1px solid var(--good); background: oklch(from var(--good) l c h / 0.1); color: var(--ink); font-weight: 600; text-transform: capitalize; }
@@ -186,7 +185,7 @@ fieldset label { font-weight: 400; }
 .accepted, .rejected { display: grid; gap: 0.5rem; padding: 1rem 1.25rem; border-radius: 1rem; background: var(--paper); border: 2px solid; }
 .accepted { border-color: var(--good); }
 .rejected { border-color: var(--alarm); }
-.accepted strong, .rejected strong { font: 400 1.7rem/1.1 var(--font-display); }
+.accepted strong, .rejected strong { font: 700 1.7rem/1.1 var(--font-body); }
 .accepted strong { color: var(--good); }
 .rejected strong { color: var(--alarm); }
 pre, code { font-family: var(--font-code); font-size: 0.875rem; }
@@ -237,8 +236,7 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .people .on { fill: oklch(0.7 0.18 var(--hue)); }
 .overview .people { justify-content: flex-end; }
 
-main:not(.home) h1 { font-size: clamp(1.9rem, 3.5vw, 3.1rem); line-height: 1.05; }
-.case h1 { font-size: clamp(1.8rem, 2.9vw, 2.6rem); }
+main:not(.home) h1 { font-size: clamp(2.3rem, 4.6vw, 4rem); line-height: 1; }
 .dock.glass { background: oklch(from var(--pine) l c h / 0.92); color: var(--mint); }
 .dock button { background: var(--sunflower); color: var(--ink); }
 .dock button:disabled { background: var(--pine-3); color: var(--mint); }
@@ -247,8 +245,8 @@ main:not(.home) h1 { font-size: clamp(1.9rem, 3.5vw, 3.1rem); line-height: 1.05;
 /* Home */
 .home { width: 100%; max-width: none; padding: 0; margin-top: -4.6rem; }
 .block { width: min(100%, var(--page)); margin-inline: auto; padding: clamp(4.5rem, 12vh, 8rem) var(--edge); display: grid; justify-items: start; gap: 1.4rem; }
-.home h2 { font-size: clamp(1.75rem, 3.7vw, 3.25rem); max-width: 20ch; line-height: 1.04; }
-.home h3 { font: 400 1.25rem/1.2 var(--font-display); }
+.home h2 { font-size: clamp(2.1rem, 4.6vw, 4.1rem); max-width: 20ch; line-height: 1; }
+.home h3 { font: 700 1.25rem/1.2 var(--font-body); }
 .block > .lead { max-width: 54ch; }
 
 .hero { position: relative; height: 100svh; min-height: 42rem; overflow: clip; background: var(--pine); color: var(--mint); }
@@ -302,7 +300,7 @@ main:not(.home) h1 { font-size: clamp(1.9rem, 3.5vw, 3.1rem); line-height: 1.05;
 .cases { display: grid; grid-template-columns: 1fr 1.35fr; gap: clamp(2rem, 6vw, 6rem); margin-top: 1.5rem; width: 100%; }
 .cases a { display: grid; gap: 0.7rem; align-content: start; text-decoration: none; }
 .cases svg { font-size: 2.5rem; }
-.cases b { font: 400 clamp(2.8rem, 7vw, 6rem)/0.95 var(--font-display); letter-spacing: -0.03em; }
+.cases b { font: 700 clamp(2.8rem, 7vw, 6rem)/0.95 var(--font-body); letter-spacing: -0.03em; }
 .cases span { max-width: 36ch; font-size: 1.125rem; }
 .cases cite { font-style: normal; font-weight: 600; text-decoration: underline; text-underline-offset: 0.25em; text-decoration-thickness: 2px; }
 .cases a:hover cite { text-decoration-thickness: 4px; }
@@ -312,7 +310,7 @@ main:not(.home) h1 { font-size: clamp(1.9rem, 3.5vw, 3.1rem); line-height: 1.05;
 .story ol { list-style: none; margin: -100svh 0 0; padding: 0 0 0 max(var(--edge), calc(50% - 34rem)); position: relative; pointer-events: none; }
 .story li { min-height: 115svh; display: grid; align-content: center; }
 .step { width: min(100%, 27rem); padding: 2rem; display: grid; gap: 1.1rem; border-radius: 2rem; pointer-events: auto; }
-.home .step h2 { font-size: clamp(1.35rem, 2.1vw, 1.75rem); line-height: 1.12; }
+.home .step h2 { font-size: clamp(1.6rem, 2.5vw, 2.1rem); line-height: 1.06; }
 .badge { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: 1rem; background: var(--pine); color: var(--sunflower); font-size: 1.8rem; }
 .switch { display: flex; gap: 0.25rem; padding: 0.3rem; border-radius: 999px; background: oklch(from var(--ink) l c h / 0.1); }
 .switch button { flex: 1; border: 0; background: none; padding-inline: 0.75rem; }
@@ -346,7 +344,7 @@ main:not(.home) h1 { font-size: clamp(1.9rem, 3.5vw, 3.1rem); line-height: 1.05;
 .proof .button { background: var(--mint); color: var(--ink); }
 .proof dl { display: grid; width: 100%; margin: 1rem 0; }
 .proof dl > div { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: 2rem; align-items: start; padding-block: 2rem; border-top: 1px solid var(--line); }
-.proof dt { font: 400 clamp(1.9rem, 4.2vw, 3.4rem)/1 var(--font-display); letter-spacing: -0.02em; }
+.proof dt { font: 700 clamp(1.9rem, 4.2vw, 3.4rem)/1 var(--font-body); letter-spacing: -0.02em; }
 .proof dt svg { font-size: 0.95em; color: var(--sunflower); }
 .proof dd { margin: 0; display: grid; gap: 0.7rem; max-width: 34rem; }
 .proof strong { font-size: 1.25rem; line-height: 1.25; }

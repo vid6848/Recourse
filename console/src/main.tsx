@@ -1,5 +1,4 @@
-import "@fontsource/special-gothic-expanded-one";
-import "@fontsource-variable/special-gothic";
+import "@fontsource-variable/special-gothic/wdth.css";
 import "./style.css";
 import { IconContext } from "@phosphor-icons/react";
 import { StrictMode, useEffect, useState } from "react";
