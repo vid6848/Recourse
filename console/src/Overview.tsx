@@ -1,4 +1,5 @@
 import { type Demo, type Overview as Data, useLive } from "./api.ts";
+import { People } from "./Crowd.tsx";
 import { kinds, number, percent } from "./words.ts";
 
 function suppliers(answers: Data["answers"]) {
@@ -25,7 +26,6 @@ export function Overview({ demo, checking, problem, check }: {
 
   return (
     <main className="overview">
-      <div className="sun" aria-hidden="true" />
       <section className="opening">
         <h1>{data ? (total ? `${number(total)} decisions on record` : "No decisions yet") : "Reading the record"}</h1>
         <p className="lead">
@@ -55,7 +55,7 @@ export function Overview({ demo, checking, problem, check }: {
                   <td className="figure">{number(total)}</td>
                   <td className="figure">{percent(approved / total)}</td>
                   <td className="wide" aria-hidden="true">
-                    <span className="meter"><i style={{ transform: `scaleX(${approved / total})` }} /></span>
+                    <People right={Math.round((approved / total) * 20)} of={20} label="" />
                   </td>
                 </tr>
               ))}
