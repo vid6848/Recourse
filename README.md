@@ -4,6 +4,8 @@
 
 **A recall system for bad AI decisions.**
 
+**[Try it in your browser](https://vid6848.github.io/Recourse/)**. The website plays back a recording of a real run, so there is nothing to install.
+
 When a company finds out its AI was wrong, rolling back the model fixes tomorrow's decisions. The people it wrongly rejected yesterday stay rejected. Recourse finds them, works out what the answer should have been, repairs each case with human approval, and leaves proof that anyone can check.
 
 ![The homepage: "Recall bad AI decisions" beside a moving line of decision letters. One refused by mistake has turned over and now reads "Recalled"](docs/home.jpg)
@@ -51,16 +53,13 @@ If a decision's inputs, model and settings are all the same after the fix, its a
 You need Docker, [uv](https://docs.astral.sh/uv/), [Go](https://go.dev/dl/) 1.27 or later and [Node.js](https://nodejs.org) 22.12 or later.
 
 ```bash
-# makes the vault's passwords; without this file the records cannot be read again
-test -e .env || (umask 077; for name in UNSEAL_KEY OPERATOR_TOKEN WORKER_TOKEN; do echo "RECOURSE_$name=$(openssl rand -hex 32)"; done > .env)
-docker compose up -d --wait
-mkdir -p data
-curl -L -o data/vermont.csv 'https://ffiec.cfpb.gov/v2/data-browser-api/view/csv?states=VT&years=2023&actions_taken=1,3'
-npm --prefix console install && npm --prefix console run build
-uv run python -m faultlab.demo data/vermont.csv
+git clone https://github.com/vid6848/Recourse.git && cd Recourse
+./demo.sh
 ```
 
-Open http://127.0.0.1:8000, choose **Open the console** and click through it:
+The script makes the vault's passwords in `.env`, starts PostgreSQL and the vault, downloads the public applications, builds the console and opens http://127.0.0.1:8000. You can run it again: it keeps `.env`, and without that file the records cannot be read. Ctrl+C stops the demo, and `docker compose stop` stops the database and the vault.
+
+Choose **Open the console** and click through it:
 
 1. Send the healthy applications, then break supplier B's income feed.
 2. Check for problems. The monitor fires, and the AI's and the rules' answers appear.
@@ -90,8 +89,6 @@ flowchart LR
     API -->|"approved remedy"| APP
     API -->|"evidence file"| VER["Verifier<br/>Go"]
 ```
-
-The API, workers and investigator are one Python codebase started in different modes. PostgreSQL also acts as the job queue, so there is no separate message system to run.
 
 The API, workers and investigator are one Python codebase started in different modes. PostgreSQL also acts as the job queue, so there is no separate message system to run.
 
