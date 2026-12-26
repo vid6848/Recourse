@@ -6,7 +6,7 @@ When a company discovers its AI was wrong, Recourse finds the decisions the faul
 
 > **This is the long-term version.** The version being built is in the [main README](../README.md).
 >
-> **Status: design stage.** No code exists yet. Every number marked *target* is a goal, not a result.
+> **Status: a plan.** It describes more than has been built, including parts that may never be. Every number marked *target* is a goal, not a result.
 
 ## Contents
 
