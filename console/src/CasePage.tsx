@@ -26,7 +26,7 @@ const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behav
 
 function headline(one: Case, harmed: number) {
   if (one.replayed < one.exposed) return `Replaying ${number(one.replayed)} of ${number(one.exposed)} decisions`;
-  if (!harmed) return "This fault harmed nobody";
+  if (!harmed) return one.elsewhere.length ? "Another case already repairs these people" : "This fault harmed nobody";
   return `${people(harmed)} ${harmed === 1 ? "was" : "were"} wrongly turned down`;
 }
 
@@ -172,6 +172,7 @@ export function CasePage({ id, demo }: { id: string; demo: Demo | null }) {
 
   const owed = one.remedies.reduce((sum, each) => sum + each.owed, 0);
   const sent = one.remedies.reduce((sum, each) => sum + each.sent, 0);
+  const elsewhere = one.elsewhere.reduce((sum, { count }) => sum + count, 0);
   const harmed = one.remedies.find(({ action }) => action === "reconsider")?.owed ?? 0;
   const reconsidered = one.remedies.find(({ action }) => action === "reconsider")?.sent ?? 0;
   const sending = one.jobs.filter(({ kind }) => kind === "send");
@@ -199,6 +200,11 @@ export function CasePage({ id, demo }: { id: string; demo: Demo | null }) {
             <p>
               {number(one.rings["cannot tell"])} cannot be judged and go to a person:{" "}
               {Object.entries(one.reasons).map(([why, count]) => `${why} (${number(count)})`).join(", ")}.
+            </p>
+          )}
+          {elsewhere > 0 && (
+            <p>
+              {one.elsewhere.map((each) => `Case ${each.case} already repairs ${people(each.count)}`).join(", and ")}, so this case does not repair them again.
             </p>
           )}
           {waiting && <button className="primary" onClick={() => goTo("approve")}>Review the repairs</button>}
