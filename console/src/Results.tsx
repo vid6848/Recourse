@@ -1,0 +1,99 @@
+const recall = {
+  head: ["Fault", "Exposed", "Changed", "Harmed", "Found", "Wrongly flagged"],
+  rows: [
+    ["Income sent weekly", "401", "149", "149", "149", "0"],
+    ["Loan-to-value as a fraction", "401", "27", "15", "15", "0"],
+    ["Cutoff 0.60, not 0.50", "2,800", "117", "117", "117", "0"],
+    ["Older model released", "2,800", "207", "51", "51", "0"],
+    ["Harmless re-release", "2,800", "0", "0", "0", "0"],
+  ],
+};
+
+const causes = {
+  head: ["Situation", "Latest change", "Rules", "AI"],
+  rows: [
+    ["Income in the wrong unit", "1", "3", "2"],
+    ["Loan-to-value as a fraction", "2", "3", "3"],
+    ["Wrong approval cutoff", "2", "3", "3"],
+    ["Wrong model version", "3", "3", "2"],
+    ["Harmless re-release", "3", "3", "3"],
+    ["Real change in applicants", "0", "3", "3"],
+    ["Two faults at once", "3", "3", "3"],
+    ["Income in another currency", "2", "0", "3"],
+    ["Income and loan amount swapped", "2", "3", "3"],
+    ["Misleading notes", "0", "3", "1"],
+    ["Planned cutoff change", "0", "0", "3"],
+    ["Total of 33", "18", "27", "29"],
+  ],
+};
+
+const crashes = {
+  head: ["", "Bank ignores repeated keys", "Bank does not"],
+  rows: [
+    ["Workers killed in the middle of a job", "48", "12"],
+    ["Repairs owed", "4,648", "1,162"],
+    ["Repairs lost", "0", "0"],
+    ["Repairs doubled", "0", "8"],
+  ],
+};
+
+const cheating = {
+  head: ["What was changed", "Rejected"],
+  rows: [
+    ["One value, hash or entry in a real evidence file", "449 of 449"],
+    ["One column of a decision in the database", "9 of 9"],
+    ["A case that broke a rule, signed with the real key", "23 of 23"],
+    ["A record and its log entry, with the log signed again", "Only with an earlier checkpoint"],
+  ],
+};
+
+function Table({ head, rows, label }: { head: string[]; rows: string[][]; label: string }) {
+  return (
+    <div className="scroll" tabIndex={0} role="region" aria-label={label}>
+      <table>
+        <thead><tr>{head.map((each, index) => <th key={each} className={index ? "figure" : ""}>{each}</th>)}</tr></thead>
+        <tbody>
+          {rows.map(([name, ...rest]) => (
+            <tr key={name} className={name.startsWith("Total") ? "total" : ""}>
+              <th scope="row">{name}</th>
+              {rest.map((each, index) => <td key={head[index + 1]} className="figure">{each}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Measured figures from the README. Change both together. */
+export function Results() {
+  return (
+    <main className="results">
+      <section className="opening">
+        <h1>What it got right, and what it missed</h1>
+        <p className="lead">Faults were hidden in real mortgage applications on purpose. Recourse then had to find them.</p>
+      </section>
+      <section className="sheet">
+        <h2>Finding who was harmed</h2>
+        <Table {...recall} label="Finding who was harmed" />
+        <p>7,000 applications from New Hampshire in 2024, which the model never saw. These scores assume the right fault was given. With a start date set too early, a Vermont recall wrongly flagged 3 people.</p>
+      </section>
+      <section className="sheet">
+        <h2>Finding the cause</h2>
+        <Table {...causes} label="Finding the cause" />
+        <p>Runs right out of 3, on the same New Hampshire applications. The AI beat blaming the latest change. Its lead over the rules is two runs, too small to call it better.</p>
+        <p>All four of its misses were real faults that it called intended. That is why the investigation page shows the rules' answer beside it.</p>
+      </section>
+      <section className="sheet">
+        <h2>Surviving crashes</h2>
+        <Table {...crashes} label="Surviving crashes" />
+        <p>A Vermont case of 581 people, repaired again and again while a script killed workers at random. After a crash, Recourse may send a repair twice. The bank has to ignore a key it has already seen.</p>
+      </section>
+      <section className="sheet">
+        <h2>Catching edits</h2>
+        <Table {...cheating} label="Catching edits" />
+        <p>Tried on small test cases. Someone who controls the database and the vault could rewrite the log and sign it again. Only a checkpoint saved earlier exposes that.</p>
+      </section>
+    </main>
+  );
+}
