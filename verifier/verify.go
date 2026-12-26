@@ -56,6 +56,7 @@ type event struct {
 	Exposed int      `json:"exposed"`
 	Results []result `json:"results"`
 	Owed    []remedy `json:"owed"`
+	Other   uint64   `json:"other"`
 	Covers  string   `json:"covers"`
 	Seq     uint64   `json:"seq"`
 	Action  string   `json:"action"`
@@ -176,6 +177,7 @@ func story(e evidence) (string, error) {
 	rings, owed, sent := map[uint64]string{}, map[uint64]string{}, map[uint64]bool{}
 	approvers := map[string]map[string]bool{} // list of remedies, then who approved it
 	covered := ""
+	elsewhere := map[uint64]int{} // another case, then how many people it already repairs
 	lastIndex := uint64(0)
 	for i, each := range e.Events {
 		var ev event
@@ -214,6 +216,17 @@ func story(e evidence) (string, error) {
 				}
 				owed[r.Seq] = r.Action
 			}
+		case "dropped":
+			if covered != "" || ev.Other == 0 || ev.Other == e.Case || len(ev.Owed) == 0 {
+				return "", errors.New("people were left to another case in a way the rules do not allow")
+			}
+			for _, r := range ev.Owed {
+				if r.Action == "" || owed[r.Seq] != r.Action {
+					return "", fmt.Errorf("decision %d was left to another case but was not owed this", r.Seq)
+				}
+				delete(owed, r.Seq)
+			}
+			elsewhere[ev.Other] += len(ev.Owed)
 		case "approved":
 			if ev.By == "" || ev.By == opened.By {
 				return "", errors.New("the person who proposed the case approved it")
@@ -250,7 +263,7 @@ func story(e evidence) (string, error) {
 	if err := records(e.Decisions, rings); err != nil {
 		return "", err
 	}
-	return summary(e, opened, rings, owed, approvers[covered]), nil
+	return summary(e, opened, rings, owed, approvers[covered], elsewhere), nil
 }
 
 // records checks that the file holds the fingerprint of each replayed decision, once, and no others.
@@ -282,7 +295,7 @@ func covers(owed map[uint64]string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func summary(e evidence, opened event, rings, owed map[uint64]string, approvers map[string]bool) string {
+func summary(e evidence, opened event, rings, owed map[uint64]string, approvers map[string]bool, elsewhere map[uint64]int) string {
 	count, remedies := map[string]int{}, map[string]int{}
 	for _, ring := range rings {
 		count[ring]++
@@ -296,11 +309,15 @@ func summary(e evidence, opened event, rings, owed map[uint64]string, approvers 
 	}
 	sort.Strings(names)
 	changed := count["harmed"] + count["changed"]
+	left := ""
+	for _, other := range sorted(elsewhere) {
+		left += fmt.Sprintf("Left to case %d, which already repairs them: %d\n", other, elsewhere[other])
+	}
 	return fmt.Sprintf("VERIFIED: case %d, proposed by %s, approved by %s\nFault: %s\n",
 		e.Case, quote(opened.By), quote(names), opened.Fault) +
 		fmt.Sprintf("Exposed %d, touched %d, changed %d, harmed %d, cannot tell %d\n",
 			len(rings), changed+count["touched"], changed, count["harmed"], count["cannot tell"]) +
-		fmt.Sprintf("Remedies sent: %d to reconsider, %d to a specialist\n", remedies["reconsider"], remedies["specialist"])
+		fmt.Sprintf("Remedies sent: %d to reconsider, %d to a specialist\n", remedies["reconsider"], remedies["specialist"]) + left
 }
 
 func hashes(texts []string) ([]hash, error) {
@@ -315,7 +332,7 @@ func hashes(texts []string) ([]hash, error) {
 	return list, nil
 }
 
-func sorted(set map[uint64]string) []uint64 {
+func sorted[V any](set map[uint64]V) []uint64 {
 	list := make([]uint64, 0, len(set))
 	for seq := range set {
 		list = append(list, seq)
