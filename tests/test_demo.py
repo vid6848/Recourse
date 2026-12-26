@@ -68,9 +68,11 @@ def test_the_whole_demo_from_healthy_decisions_to_a_failed_check(web):
 
     path = f"/v1/cases/{post('/v1/cases', fault=fault, by='asha')['id']}"
     done = until(lambda: (now := web.get(path).json())["replayed"] == now["exposed"] and now)
-    # The last healthy incomes from supplier B are 0 and 79. If they arrive swapped, the 0 joins the window, untouched.
-    assert done["rings"].pop("exposed") in (1053, 1054)
-    assert done["rings"] == {"touched": 1005, "changed": 410, "harmed": 409, "cannot tell": 0}
+    # The last healthy incomes from supplier B are 0 and 79, as low as the faulty ones. Applications arrive eight at a
+    # time, so either can join the window. Multiplying the 0 changes nothing, so only the 79 also counts as touched.
+    rings = done["rings"]
+    assert (rings.pop("exposed") - 1053, rings.pop("touched") - 1005) in {(0, 0), (1, 0), (1, 1), (2, 1)}
+    assert rings == {"changed": 410, "harmed": 409, "cannot tell": 0}
     for name in ("ravi", "meera"):
         post(f"{path}/approvals", by=name, list=done["list"])
     assert post("/demo/workers/kill")["killed"] not in web.get("/demo/state").json()["workers"]
