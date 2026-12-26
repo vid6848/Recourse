@@ -6,7 +6,7 @@ When a company finds out its AI was wrong, rolling back the model fixes tomorrow
 
 > **Status: early build.** Recording decisions, replaying them, finding who a known fault harmed, sending approved remedies to a simulated bank, proving it afterwards and suggesting what broke all work ([results](#results-so-far), [try it](#run-it)). A web console covers the whole recall. There is no login yet. Numbers marked *target* are goals.
 
-![One case in the console: 1,053 decisions exposed, 1,005 touched, 410 changed and 409 people wrongly turned down](docs/console.jpg)
+![The homepage: 1,053 mortgage applicants, in colour if the AI approved them and grey if it refused, with a glass lens that colours in the wrongly refused](docs/home.jpg)
 
 ## Why this matters
 
@@ -107,7 +107,9 @@ correction: { multiply_by: 12 }
 
 **Evidence file.** One file per closed case holds the fault, each decision's number and ring, the approvals, the remedies sent and a proof that each entry is in the signed log. It names the approvers and holds no application IDs or inputs. The verifier is written in Go, shares no code with the system it checks, and recounts the rings itself.
 
-**Console.** The investigation page puts the AI's answer beside the rules' answer for each alarm, and warns when they disagree. The case page shows the four rings as circles whose areas match the counts, then the approvals, the repairs being sent and the evidence. It answers this computer only and refuses changes requested by other websites.
+**Console.** The investigation page puts the AI's answer beside the rules' answer for each alarm, and warns when they disagree. The case page draws each exposed person and sorts them by what the replay found. The wrongly refused stand in grey and get their colour back as their repairs are sent. Below are the approvals, the repairs being sent and the evidence. It answers this computer only and refuses changes requested by other websites.
+
+![One case: 643 people keep the same answer, 1 was approved by mistake and 409 were wrongly denied](docs/console.jpg)
 
 **Earlier checkpoints.** An operator who controls the database and the vault could rewrite the log and sign it again. The verifier catches this only if you give it a checkpoint you saved before the change. Checkpoints are published by hand in [recourse-checkpoints](https://github.com/vid6848/recourse-checkpoints). The operator owns that repository too, so an auditor should keep their own copies.
 
@@ -332,7 +334,7 @@ npm --prefix console run build
 uv run python -m faultlab.demo data/vermont.csv
 ```
 
-Open http://127.0.0.1:8000 and click through it:
+Open http://127.0.0.1:8000. The homepage explains the idea. Choose **Open the console** and click through it:
 
 1. Send the healthy applications, then break supplier B's income feed.
 2. Check for problems. The monitor fires, and the AI's and the rules' answers appear.
