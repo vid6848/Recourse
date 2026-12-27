@@ -1,7 +1,11 @@
 import os
+from importlib import import_module
 from pathlib import Path
 
-from recourse import mortgage as adapter  # noqa: F401  the only place the core names an industry
+DECISIONS = os.environ.get("RECOURSE_DECISIONS", "mortgage")
+if DECISIONS not in ("mortgage", "comments"):
+    raise ValueError(f"RECOURSE_DECISIONS must be mortgage or comments, not {DECISIONS}")
+adapter = import_module(f"recourse.{DECISIONS}")  # the only place the core names an industry
 
 DATABASE_URL = os.environ.get(
     "RECOURSE_DATABASE_URL", "postgresql://recourse:recourse@127.0.0.1:5432/recourse"
