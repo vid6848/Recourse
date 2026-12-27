@@ -154,13 +154,27 @@ Recourse got only its own records, with a random fault hidden in them. It had to
 | Two of those at once, 32 | 100% (89 to 100) | 81% (65 to 91) | 94% (84 to 99) | 69% (51 to 82) |
 | A fault that no fault file can describe, 39 | 82% (67 to 91) | 0% | 3% (0 to 9) | 0% (0 to 9) |
 
-The brackets are 95% intervals. The other 51 runs harmed nobody.
+The brackets are 95% intervals. The other 51 runs harmed nobody. This was the first of two blind tests, and the second is below.
 
 - **Faults outside its list are the main weakness.** A missing, capped, shifted or stuck value was usually noticed, but Recourse has no way to describe it, so a person must take over. It missed the one run where the debt ratio went missing, because the monitor does not watch that field.
-- **A real change in applicants fooled it.** All 10 such runs raised an alarm, and in 6 the rules "corrected" healthy data and offered a new decision to 51 people who were never harmed. Here a person would have to say no. The other 22 runs with nothing wrong raised no alarm.
+- **A real change in applicants fooled it,** which led to the second test. All 10 such runs raised an alarm, and in 6 the rules "corrected" healthy data and offered a new decision to 51 people who were never harmed. Here a person would have to say no. The other 22 runs with nothing wrong raised no alarm.
 - **Even with faults it knows, 28 of 110 runs were imperfect.** In 12 of them it missed at most one person. In 5 it repaired nobody.
 - In all, 71 people in 16 runs were offered a new decision without being harmed. Recourse did not crash in any run.
 - Only the rules were used. The AI investigator has not taken this test.
+
+### The second blind test: when applicants really change
+
+A unit error moves one input. When different people apply, several inputs move together, and one of them can look like a unit error by chance. So the rules now believe a unit error or a swap only if the same supplier's other inputs look normal in the same period. This was built on Vermont. [New rules](docs/blind-test-2.md) were pushed before 150 runs in six more unseen states, and [every run](docs/blind-results-2.json) is published. Both versions judged the same records:
+
+| | Before | After |
+|---|---|---|
+| Blamed a fault when applicants had really changed, 48 runs | 6 (12%, 6 to 25) | **1 (2%, 0 to 11)** |
+| Named exactly the right causes, 72 runs with known faults | 57 (79%, 68 to 87) | **55 (76%, 65 to 85)** |
+
+- **No healthy person was offered a repair** in the 48 runs with real changes. An alarm was still raised in 37 of them, because something did change. A person sees it, with no fault suggested.
+- **The new rule costs some real repairs.** In 2 runs it rejected a real fault that the old rule had named. Those two hurt 416 people, and 30 of them were repaired.
+- **The intervals overlap,** so the size of the gain is uncertain. No run got worse on real changes.
+- Over the 81 runs that harmed someone, 69% of harmed people were repaired in an average run (56 to 80). For faults outside its list it was still 0%. In 5 runs with known faults, 18 people were offered a repair without being harmed.
 
 ### Finding who was harmed when the fault is known
 
