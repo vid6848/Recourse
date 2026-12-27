@@ -1,9 +1,10 @@
-"""Hide random faults, tell Recourse nothing, and count what it repairs. The rules are in docs/blind-test.md.
+"""Hide random faults, tell Recourse nothing, and count what it repairs. The rules are in docs/blind-test-2.md.
 
-Run: uv run python -m faultlab.blind [--rehearse] data/vermont.csv data/blind-WY.csv [more states]
-     uv run python -m faultlab.blind --report docs/blind-results.json
+Run: uv run python -m faultlab.blind [--rehearse] data/vermont.csv data/blind-AK.csv [more states]
+     uv run python -m faultlab.blind --report docs/blind-results-2.json
 
-The model learns from the first file. Each other file is one state, with 25 runs. --rehearse does 9 and saves nothing.
+The model learns from the first file. Each other file is one state, with 25 runs. --rehearse does 7 and saves nothing.
+The first blind test, in docs/blind-test.md, used this file as it was at commit 592f28c.
 """
 import json
 import math
@@ -17,6 +18,7 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
+from unittest.mock import patch
 
 import httpx
 import xgboost as xgb
@@ -35,9 +37,9 @@ from recourse.vault import Vault
 from recourse.worker import work
 
 APPLICATIONS = 4_000  # in each run
-GROUPS = ["one known"] * 12 + ["two known"] * 4 + ["unknown"] * 5 + ["nothing wrong"] * 4
-AT_ONCE = 4  # states
-RESULTS = Path("docs/blind-results.json")
+GROUPS = ["one known"] * 8 + ["two known"] * 4 + ["unknown"] * 3 + ["real change"] * 8 + ["nothing wrong"] * 2
+AT_ONCE = 6  # states
+RESULTS = Path("docs/blind-results-2.json")
 FIELDS = ["income", "loan_amount", "property_value", "loan_to_value_ratio", "loan_term"]
 UNITS = [1000, 100, 52, 26, 24, 12, 4]
 WINDOW = {"from": "2026-01-01T00:00:00Z", "to": "2026-01-02T00:00:00Z"}  # only so that a fault file is complete
@@ -54,6 +56,7 @@ class Change:
     alter: Callable[[dict, float], dict] | None = None  # (inputs, how far through the change), for one supplier
     setting: dict | None = None  # a new model or cutoff
     truth: dict | None = None  # the right fault file, if Recourse has one
+    real: bool = False  # the applicants are different people, so what the bank received is right
 
 
 def scaled(field: str, by: float) -> Callable:
@@ -117,16 +120,32 @@ def unknown(rng: random.Random, suppliers: list[str], applications: list[dict]) 
     return Change(f"{field} drifting to {field} over {by}", start, end, supplier, lambda i, through: scaled(field, by**-through)(i, through))
 
 
-def nothing(rng: random.Random, suppliers: list[str], applications: list[dict], models: dict) -> Change:
+def nothing(rng: random.Random, models: dict) -> Change:
     start, end = period(rng)
-    kind = rng.choice(["nothing", "harmless re-release", "real change in applicants"])
-    if kind == "nothing":
-        return Change(kind, start, end)
-    if kind == "harmless re-release":
-        return Change(kind, start, end, setting={"model": models["resaved"]})
-    loans = sorted((a for a in applications if a["loan_amount"]), key=lambda a: a["loan_amount"])
-    smaller = loans[: len(loans) // 2]
-    return Change(kind, start, end, rng.choice(suppliers), lambda i, _: random.Random(repr(i)).choice(smaller))
+    if rng.random() < 0.5:
+        return Change("nothing", start, end)
+    return Change("harmless re-release", start, end, setting={"model": models["resaved"]})
+
+
+def real_change(rng: random.Random, suppliers: list[str], applications: list[dict]) -> Change:
+    """One supplier starts to bring other people: the higher or lower half of one input, or one loan purpose."""
+    start, end = period(rng)
+    field = rng.choice([*FIELDS, "loan_purpose"])
+    known = sorted((a for a in applications if a[field]), key=lambda a: a[field])
+    if field == "loan_purpose":
+        purpose = rng.choice(sorted({a[field] for a in known}))
+        group, what = [a for a in known if a[field] == purpose], f"purpose {purpose:g}"
+    elif rng.random() < 0.5:
+        group, what = known[: len(known) // 2], f"lower {field}"
+    else:
+        group, what = known[len(known) // 2 :], f"higher {field}"
+    share = rng.choice([0.5, 1.0])
+
+    def alter(inputs, _):
+        own = random.Random(repr(inputs))
+        return own.choice(group) if own.random() < share else inputs
+
+    return Change(f"{share:.0%} of applicants now {what}", start, end, rng.choice(suppliers), alter, real=True)
 
 
 def draw(group: str, rng: random.Random, suppliers: list[str], applications: list[dict], models: dict) -> list[Change]:
@@ -137,7 +156,9 @@ def draw(group: str, rng: random.Random, suppliers: list[str], applications: lis
             return [known(kind, rng, suppliers, models) for kind in rng.sample(KNOWN, 2)]
         case "unknown":
             return [unknown(rng, suppliers, applications)]
-    return [nothing(rng, suppliers, applications, models)]
+        case "real change":
+            return [real_change(rng, suppliers, applications)]
+    return [nothing(rng, models)]
 
 
 def arrives(changes: list[Change], number: int, request: dict) -> tuple[dict, dict]:
@@ -146,7 +167,7 @@ def arrives(changes: list[Change], number: int, request: dict) -> tuple[dict, di
     for change in changes:
         if change.alter and change.supplier == request["supplier"] and change.start <= number < change.end:
             got = change.alter(got, (number - change.start) / (change.end - change.start))
-            if change.what == "real change in applicants":
+            if change.real:
                 right = got
     return request | {"inputs": right}, request | {"inputs": got}
 
@@ -157,7 +178,9 @@ def repair(conn, vaults: tuple[Vault, Vault], first: int) -> dict:
     found = releases(conn, rows, adapter)
     raised = alarms(conn, rows, adapter)
     causes = confirmed_by_rule(rows, found, raised)
-    result = {"alarms": len(raised), "causes": causes, "reconsider": set(), "specialist": set()}
+    with patch("recourse.theory.believable", lambda rows, faults, known: faults):  # as in the first blind test
+        old_causes = confirmed_by_rule(rows, found, raised)
+    result = {"alarms": len(raised), "causes": causes, "old_causes": old_causes, "reconsider": set(), "specialist": set()}
     if not causes:
         return result
 
@@ -224,10 +247,13 @@ def run(conn, database_url: str, vaults, state: str, number: int, pool: list[dic
     try:
         result = repair(conn, vaults, first)
     except Exception as error:  # Recourse broke, which counts as repairing nobody
-        return row | {"noticed": False, "cause": False, "found": 0, "wrong": 0, "specialist": 0, "error": repr(error)[:300]}
+        return row | {"noticed": False, "cause": False, "named": 0, "old_cause": False, "old_named": 0, "found": 0, "wrong": 0, "specialist": 0, "error": repr(error)[:300]}
     return row | {
         "noticed": result["alarms"] > 0,
         "cause": right_causes(result["causes"], changes),
+        "named": len(result["causes"]),
+        "old_cause": right_causes(result["old_causes"], changes),
+        "old_named": len(result["old_causes"]),
         "found": len(harmed & result["reconsider"]),
         "wrong": len(result["reconsider"] - harmed),
         "specialist": len(result["specialist"]),
@@ -254,7 +280,7 @@ def one_state(training_path: str, rehearse: bool, path: str) -> list[dict]:
             "older": [model.save(conn, each) for each in older],
             "resaved": model.save(conn, bytes(booster.save_raw("json"))),
         }
-        for number in range(0, len(GROUPS), 3 if rehearse else 1):
+        for number in range(0, len(GROUPS), 4 if rehearse else 1):
             started = time.perf_counter()
             rows.append(run(conn, DATABASE_URL.rsplit("/", 1)[0] + f"/{name}", vaults, state, number, pool, models, booster))
             print(f"{state} run {number} finished in {time.perf_counter() - started:.0f} s", file=sys.stderr, flush=True)
@@ -299,6 +325,14 @@ def report(rows: list[dict]):
     print("\nRuns that harmed nobody, and repaired nobody:", wilson(sum(map(perfect, quiet)), len(quiet)) if quiet else "none")
     fine = [row for row in rows if row["group"] == "nothing wrong"]
     print("Nothing was wrong, but an alarm was raised:", wilson(sum(row["noticed"] for row in fine), len(fine)))
+    real = [row for row in rows if row["group"] == "real change"]
+    faulty = [row for row in rows if row["group"] in ("one known", "two known")]
+    for name, old in (("New rule", ""), ("Old rule", "old_")):
+        if real and faulty:
+            print(f"{name}: blamed a fault when applicants really changed:", wilson(sum(row[f"{old}named"] > 0 for row in real), len(real)))
+            print(f"{name}: right cause, nothing else, for known faults:", wilson(sum(row[f"{old}cause"] for row in faulty), len(faulty)))
+    if real:
+        print("Real changes: people offered a repair without being harmed:", sum(row["wrong"] for row in real))
     print("People harmed:", sum(row["harmed"] for row in rows), "found:", sum(row["found"] for row in rows))
     wrong = [row for row in rows if row["wrong"]]
     print("Offered a repair without being harmed:", sum(row["wrong"] for row in wrong), "people, in", len(wrong), "runs")
