@@ -16,6 +16,15 @@ const changed = {
   ],
 };
 
+const lost = {
+  head: ["Runs that harmed someone", "Repaired", "Repaired or sent to a specialist"],
+  rows: [
+    ["Right values lost, 51 runs", "1.5%", "87%"],
+    ["One fault with a correction, 42 runs", "73%", "91%"],
+    ["Two of those at once, 18 runs", "93%", "93%"],
+  ],
+};
+
 const recall = {
   head: ["Fault", "Exposed", "Changed", "Harmed", "Found", "Wrongly flagged"],
   rows: [
@@ -105,13 +114,19 @@ export function Results() {
         <h2>Told nothing, it repaired 70% of harmed people</h2>
         <Table {...blind} label="The blind test" />
         <p>200 runs with random hidden faults, in eight states Recourse had never seen. The rules were published before the first run. The 70% is an average over the 149 runs that harmed someone, and its 95% interval is 62% to 77%. In a perfect run, everyone harmed was repaired and nobody else was contacted.</p>
-        <p>It did well on kinds of fault it has a repair for. It usually noticed the others but could not fix them. When the applicants themselves changed and nothing was broken, it raised a false alarm all 10 times, and in 6 of those it offered new decisions to people who were never harmed.</p>
+        <p>It did well on kinds of fault it has a repair for. It usually noticed the others but could not fix them, which led to the third test below. When the applicants themselves changed and nothing was broken, it raised a false alarm all 10 times, and in 6 of those it offered new decisions to people who were never harmed.</p>
       </section>
       <section className="sheet">
         <h2>When applicants change, it now blames a fault less often</h2>
         <Table {...changed} label="The second blind test" />
         <p>After that test we added a rule. A wrong unit moves one input, so if a supplier's other inputs moved too, the rules no longer call it a fault. We tested it on 150 new runs in six more states, again with the rules published first. Nobody healthy was offered a repair in the 48 runs where applicants had really changed.</p>
         <p>The rule has a price: it rejected two real faults that the old version had named. The runs are few, so the size of the gain is uncertain.</p>
+      </section>
+      <section className="sheet">
+        <h2>When the right values are lost, 87% of harmed people now get help</h2>
+        <Table {...lost} label="The third blind test" />
+        <p>If a value was missing, stuck or drifting, no correction can bring it back. Recourse now sends the people who were refused to a specialist, and leaves those who were approved alone. We tested this on 150 new runs in six more states, with the rules published first. The figures are averages over runs, and the 95% interval of the 87% is 77% to 96%.</p>
+        <p>About half of the people sent to a specialist had been harmed. Real changes in applicants still fooled the rules in 3 of 24 runs. In two of those, 25 healthy people would have been offered a new decision.</p>
       </section>
       <section className="sheet">
         <h2>Told what broke, it found every harmed person</h2>
@@ -129,7 +144,7 @@ export function Results() {
         <h2>It also recalls comments that an AI removed by mistake</h2>
         <Table {...comments} label="Comment moderation" />
         <p>The same system, run on a public AI model that removes toxic comments. The fault was given each time. The comments are real and public, and these were not used for building.</p>
-        <p>Text that was cut off is gone from the record, so Recourse could not repair the last fault. It sent 834 comments to a specialist. That covered all 19 that were wrongly removed, but 796 of the 834 had never been removed.</p>
+        <p>Text that was cut off is gone from the record, so Recourse could not repair the last fault. It sent 38 removed comments to a specialist, with all 19 of the wrongly removed ones among them. The first version sent 834. We fixed that after seeing it, so that row is a repeat.</p>
       </section>
       <section className="sheet">
         <h2>48 crashes, and no repair lost or doubled</h2>
