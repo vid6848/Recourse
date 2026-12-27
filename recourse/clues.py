@@ -2,6 +2,7 @@
 
 Nothing here returns a single person's value. Groups smaller than SMALLEST are left out.
 """
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import pairwise
@@ -26,8 +27,12 @@ def notes(conn) -> list[tuple[datetime, str]]:
 
 
 def column(rows: list[dict], field: str) -> np.ndarray:
-    """One input as numbers. A missing value is NaN."""
-    return np.array([row["inputs"][field] for row in rows], dtype=float)
+    """One input as numbers. A missing value is NaN, and a band such as '30%-<36%' is its first number."""
+
+    def number(value):
+        return re.search(r"\d+\.?\d*", value)[0] if isinstance(value, str) else value
+
+    return np.array([number(row["inputs"][field]) for row in rows], dtype=float)
 
 
 def distance(a: np.ndarray, b: np.ndarray) -> float:
