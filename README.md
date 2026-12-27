@@ -69,7 +69,7 @@ Choose **Open the console** and click through it:
 5. Kill a worker while the repairs go out. Another one takes over its batch.
 6. Verify the evidence, edit an old record, and watch the verifier reject it.
 
-![One closed case: all 409 people who were wrongly turned down now shown in green](docs/console.jpg)
+![One closed case: all 409 people who were wrongly turned down now shown in purple](docs/console.jpg)
 
 No AI model runs in the demo. The AI's answer is a real reply saved from a scored run on the same applications, and code tests it again on the new records. The demo empties its own two databases each time it starts.
 
