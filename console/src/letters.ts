@@ -9,8 +9,8 @@ import {
  */
 
 const KINDS = ["Loan application", "Benefit claim", "Job application", "Care assessment", "Exam result", "Credit limit"];
-const INK = "#24302d";
-const STAMPS = { Approved: "#1f6a4d", Refused: "#b3261a", Recalled: "#b07a16" };
+const INK = "#2b2633";
+const STAMPS = { Approved: "#5b3a91", Refused: "#b3261a", Recalled: "#b07a16" };
 type Stamp = keyof typeof STAMPS;
 
 const [COLUMNS, ROWS, ACROSS, DOWN] = [13, 7, 2.75, 3.65]; // letters are 2.1 by 2.97, like A4
@@ -103,7 +103,7 @@ function letter(kind: string, stamp: Stamp, seed: number) {
 
 function desk() {
   const [element, context] = canvas(512, 512);
-  context.fillStyle = "#12362b";
+  context.fillStyle = "#2c1a4a";
   context.fillRect(0, 0, 512, 512);
   speckle(context, 512, 512, 22);
   return element;
@@ -126,7 +126,7 @@ export function moveLetters(target: HTMLCanvasElement, ready: () => void): () =>
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   const scene = new Scene();
-  const dark = new Color("#0b1f19");
+  const dark = new Color("#170d2b");
   scene.background = dark;
   scene.fog = new Fog(dark, 13, 27);
   const camera = new PerspectiveCamera(34, 1, 0.1, 60);
@@ -190,7 +190,7 @@ export function moveLetters(target: HTMLCanvasElement, ready: () => void): () =>
   line.position.set(LINE, 0.13, -8);
   scene.add(line);
 
-  scene.add(new AmbientLight("#cfe6dc", 0.75));
+  scene.add(new AmbientLight("#ddd3ee", 0.75));
   const lamp = new DirectionalLight("#fff0d6", 2.5);
   lamp.position.set(-7, 11, -5);
   lamp.castShadow = true;
