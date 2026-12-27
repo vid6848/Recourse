@@ -34,4 +34,4 @@ Fields, sizes, dates, suppliers and lengths are random. Half of the unit errors 
 - Each run is a random sample, so its applicants do not change over time unless the run says so.
 - It assumes that people accept each cause that passed its test. A deliberate change of cutoff would look like a fault.
 
-The results are in the [README](../README.md#the-blind-test), and [every run](blind-results.json) is listed.
+The results are in the [detailed results](results.md#the-blind-test), and [every run](blind-results.json) is listed.

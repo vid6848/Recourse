@@ -7,12 +7,13 @@ from itertools import combinations
 
 import numpy as np
 
-from recourse.clues import SMALLEST, Release, Shift, column, distance, usual
+from recourse.clues import SMALLEST, Release, Shift, column, distance, unusual, usual
 from recourse.fault import Fault, LostValues, SwappedFields, UnitError, WrongCutoff, WrongModel, build
 from recourse.monitor import CHANGED, HEALTHY, LIMIT
 from recourse.settings import adapter
 
 LOOKS_NORMAL = 1.63  # healthy data passes 99 times in 100
+CLEAR = 4.0  # an alarm needs LIMIT, but blaming a fault needs this: real changes in applicants are often just over LIMIT
 
 
 @dataclass
@@ -87,7 +88,7 @@ def lost_values(rows: list[dict], fault: LostValues, healthy: int) -> Verdict:
     both = periods(rows, fault, healthy)
     if both is None:
         return Verdict(False, "lost values need a supplier with enough decisions in the window")
-    if distance(*(column(each, fault.field) for each in both)) <= LIMIT:
+    if unusual(*(column(each, fault.field) for each in both)) <= LIMIT:
         return Verdict(False, f"supplier {fault.where.supplier}'s {fault.field} looked normal in this window, so nothing was lost")
     return Verdict(True, f"supplier {fault.where.supplier}'s {fault.field} is not what it used to be")
 
@@ -130,7 +131,8 @@ def confirmed_by_rule(rows: list[dict], found: list[Release], alarms: list[Shift
 
 
 def believable(rows: list[dict], faults: list[Fault], known: list[Fault], healthy: int = HEALTHY) -> list[Fault]:
-    """Leave out input faults if the same supplier's other inputs moved too, and no known fault explains them.
+    """Leave out input faults if the input moved too little to be sure, or if the same supplier's other inputs moved too
+    and no known fault explains them.
 
     A unit error moves one input. When different people apply, several move together, and one of them can look like a
     unit error by chance. Lost values explain nothing but themselves, because no correction shows that they are right.
@@ -142,6 +144,8 @@ def believable(rows: list[dict], faults: list[Fault], known: list[Fault], health
         proven = [fault, *(each for each in known if each.where == fault.where and not isinstance(each, LostValues))]
         explained = {field for each in proven for field in fields_of(each)}
         usual, window = periods(rows, fault, healthy)
+        if all(unusual(column(usual, field), column(window, field)) <= CLEAR for field in fields_of(fault)):
+            return False
         others = set(adapter.Input.model_fields) - explained
         return all(distance(column(usual, field), column(window, field)) <= LOOKS_NORMAL for field in others)
 
