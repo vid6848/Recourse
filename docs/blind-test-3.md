@@ -1,6 +1,6 @@
 # Rules of the third blind test
 
-These rules and the code in `faultlab/blind.py` were committed before any of the six states below was opened by Recourse. Recourse and its limits are not changed afterwards.
+These rules and the code in `faultlab/blind.py` (as it was at commit `09bb88c`) were committed before any of the six states below was opened by Recourse. Recourse and its limits are not changed afterwards.
 
 **Why again.** In the first two tests, Recourse repaired almost nobody when a value was missing, stuck, shifted, capped or drifting, or in the wrong unit in only some records. The right values are not in the record, so no correction exists. Recourse can now say that a supplier's input is lost. Whoever was refused then goes to a specialist. Whoever was approved cannot have been harmed, and is left alone. The rules suggest this only if one input of a supplier moved and no correction explains it. The monitor also watches the debt ratio now. This was built on Vermont only, and the alarm limit is the same.
 
