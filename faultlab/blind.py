@@ -1,10 +1,10 @@
-"""Hide random faults, tell Recourse nothing, and count what it repairs. The rules are in docs/blind-test-2.md.
+"""Hide random faults, tell Recourse nothing, and count what it repairs. The rules are in docs/blind-test-3.md.
 
-Run: uv run python -m faultlab.blind [--rehearse] data/vermont.csv data/blind-AK.csv [more states]
-     uv run python -m faultlab.blind --report docs/blind-results-2.json
+Run: uv run python -m faultlab.blind [--rehearse] data/vermont.csv data/blind-NV.csv [more states]
+     uv run python -m faultlab.blind --report docs/blind-results-3.json
 
 The model learns from the first file. Each other file is one state, with 25 runs. --rehearse does 7 and saves nothing.
-The first blind test, in docs/blind-test.md, used this file as it was at commit 592f28c.
+The earlier blind tests used this file as it was at commits 592f28c and 00e1b40.
 """
 import json
 import math
@@ -18,7 +18,6 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from unittest.mock import patch
 
 import httpx
 import xgboost as xgb
@@ -37,9 +36,9 @@ from recourse.vault import Vault
 from recourse.worker import work
 
 APPLICATIONS = 4_000  # in each run
-GROUPS = ["one known"] * 8 + ["two known"] * 4 + ["unknown"] * 3 + ["real change"] * 8 + ["nothing wrong"] * 2
+GROUPS = ["one known"] * 8 + ["two known"] * 3 + ["unknown"] * 9 + ["real change"] * 4 + ["nothing wrong"]
 AT_ONCE = 6  # states
-RESULTS = Path("docs/blind-results-2.json")
+RESULTS = Path("docs/blind-results-3.json")
 FIELDS = ["income", "loan_amount", "property_value", "loan_to_value_ratio", "loan_term"]
 UNITS = [1000, 100, 52, 26, 24, 12, 4]
 WINDOW = {"from": "2026-01-01T00:00:00Z", "to": "2026-01-02T00:00:00Z"}  # only so that a fault file is complete
@@ -95,29 +94,31 @@ KNOWN = ["unit error", "swapped inputs", "wrong cutoff", "wrong model"]
 
 
 def unknown(rng: random.Random, suppliers: list[str], applications: list[dict]) -> Change:
-    """Faults that no fault file can describe. The best Recourse can do is notice, and repair nobody wrongly."""
+    """Faults whose right values are lost. The best Recourse can do is send the people they may have harmed to a specialist."""
     start, end = period(rng)
     supplier, field = rng.choice(suppliers), rng.choice(FIELDS)
     values = sorted(a[field] for a in applications if a[field] is not None)
     typical = statistics.median(values)
+    lost = {"kind": "lost_values", "field": field, "where": {"supplier": supplier}, "window": WINDOW}
     kind = rng.choice(["stuck", "missing", "added", "capped", "some records", "drift"])
     if kind == "stuck":
-        return Change(f"{field} stuck at {typical:g}", start, end, supplier, lambda i, _: i | {field: typical})
+        return Change(f"{field} stuck at {typical:g}", start, end, supplier, truth=lost, alter=lambda i, _: i | {field: typical})
     if kind == "missing":
         field = rng.choice([*FIELDS, "debt_to_income_ratio"])
-        return Change(f"{field} missing", start, end, supplier, lambda i, _: i | {field: None})
+        lost |= {"field": field}
+        return Change(f"{field} missing", start, end, supplier, truth=lost, alter=lambda i, _: i | {field: None})
     if kind == "added":
         extra = typical * rng.uniform(0.5, 2) * rng.choice([1, -1])
-        return Change(f"{field} plus {extra:.3g}", start, end, supplier, lambda i, _: i | {field: i[field] and i[field] + extra})
+        return Change(f"{field} plus {extra:.3g}", start, end, supplier, truth=lost, alter=lambda i, _: i | {field: i[field] and i[field] + extra})
     if kind == "capped":
         most = values[int(len(values) * rng.uniform(0.1, 0.5))]
-        return Change(f"{field} capped at {most:g}", start, end, supplier, lambda i, _: i | {field: i[field] and min(i[field], most)})
+        return Change(f"{field} capped at {most:g}", start, end, supplier, truth=lost, alter=lambda i, _: i | {field: i[field] and min(i[field], most)})
     by = rng.choice(UNITS)
     if kind == "some records":
         share = rng.uniform(0.2, 0.8)
         hit = lambda i: random.Random(f"{share}{i}").random() < share  # noqa: E731
-        return Change(f"{field} over {by} in {share:.0%} of records", start, end, supplier, lambda i, _: scaled(field, 1 / by)(i, _) if hit(i) else i)
-    return Change(f"{field} drifting to {field} over {by}", start, end, supplier, lambda i, through: scaled(field, by**-through)(i, through))
+        return Change(f"{field} over {by} in {share:.0%} of records", start, end, supplier, truth=lost, alter=lambda i, _: scaled(field, 1 / by)(i, _) if hit(i) else i)
+    return Change(f"{field} drifting to {field} over {by}", start, end, supplier, truth=lost, alter=lambda i, through: scaled(field, by**-through)(i, through))
 
 
 def nothing(rng: random.Random, models: dict) -> Change:
@@ -178,9 +179,7 @@ def repair(conn, vaults: tuple[Vault, Vault], first: int) -> dict:
     found = releases(conn, rows, adapter)
     raised = alarms(conn, rows, adapter)
     causes = confirmed_by_rule(rows, found, raised)
-    with patch("recourse.theory.believable", lambda rows, faults, known: faults):  # as in the first blind test
-        old_causes = confirmed_by_rule(rows, found, raised)
-    result = {"alarms": len(raised), "causes": causes, "old_causes": old_causes, "reconsider": set(), "specialist": set()}
+    result = {"alarms": len(raised), "causes": causes, "reconsider": set(), "specialist": set()}
     if not causes:
         return result
 
@@ -247,14 +246,13 @@ def run(conn, database_url: str, vaults, state: str, number: int, pool: list[dic
     try:
         result = repair(conn, vaults, first)
     except Exception as error:  # Recourse broke, which counts as repairing nobody
-        return row | {"noticed": False, "cause": False, "named": 0, "old_cause": False, "old_named": 0, "found": 0, "wrong": 0, "specialist": 0, "error": repr(error)[:300]}
+        return row | {"noticed": False, "cause": False, "named": 0, "found": 0, "referred": 0, "wrong": 0, "specialist": 0, "error": repr(error)[:300]}
     return row | {
         "noticed": result["alarms"] > 0,
         "cause": right_causes(result["causes"], changes),
         "named": len(result["causes"]),
-        "old_cause": right_causes(result["old_causes"], changes),
-        "old_named": len(result["old_causes"]),
         "found": len(harmed & result["reconsider"]),
+        "referred": len(harmed & result["specialist"] - result["reconsider"]),
         "wrong": len(result["reconsider"] - harmed),
         "specialist": len(result["specialist"]),
         "error": None,
@@ -326,13 +324,15 @@ def report(rows: list[dict]):
     fine = [row for row in rows if row["group"] == "nothing wrong"]
     print("Nothing was wrong, but an alarm was raised:", wilson(sum(row["noticed"] for row in fine), len(fine)))
     real = [row for row in rows if row["group"] == "real change"]
-    faulty = [row for row in rows if row["group"] in ("one known", "two known")]
-    for name, old in (("New rule", ""), ("Old rule", "old_")):
-        if real and faulty:
-            print(f"{name}: blamed a fault when applicants really changed:", wilson(sum(row[f"{old}named"] > 0 for row in real), len(real)))
-            print(f"{name}: right cause, nothing else, for known faults:", wilson(sum(row[f"{old}cause"] for row in faulty), len(faulty)))
     if real:
+        print("Blamed a fault when applicants really changed:", wilson(sum(row["named"] > 0 for row in real), len(real)))
+        print("Real changes: people sent to a specialist for nothing:", sum(row["specialist"] for row in real))
         print("Real changes: people offered a repair without being harmed:", sum(row["wrong"] for row in real))
+    if all("referred" in row for row in hurt):
+        print("\n| Runs that harmed someone | Repaired or sent to a specialist, average run | Sent to a specialist, and how many of them were harmed |\n|---|---|---|")
+        for name, some in ((name, some) for name, some in groups if some):
+            sent, right = (sum(row[key] for row in some) for key in ("specialist", "referred"))
+            print("|", name, "|", average(some, lambda r: (r["found"] + r["referred"]) / r["harmed"]), "|", f"{sent}, {right} harmed |")
     print("People harmed:", sum(row["harmed"] for row in rows), "found:", sum(row["found"] for row in rows))
     wrong = [row for row in rows if row["wrong"]]
     print("Offered a repair without being harmed:", sum(row["wrong"] for row in wrong), "people, in", len(wrong), "runs")
