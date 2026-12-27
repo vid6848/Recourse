@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 
 from recourse import keys, model, schema
 from recourse.settings import DATABASE_URL, secret
-from recourse.train_mortgage import train
 from recourse.vault import Vault
 
 TEST_DB = os.environ.get("RECOURSE_TEST_DB", "recourse_test")  # so that groups of tests can run side by side
@@ -46,6 +45,8 @@ def reseal(conn, seq: int, change):
 
 @pytest.fixture(scope="session")
 def model_body():
+    from recourse.train_mortgage import train  # here, because the tests about comments must not load XGBoost
+
     rng = random.Random(1)
     applications = [application(rng) for _ in range(500)]
     rows = [(a, a["loan_to_value_ratio"] + rng.gauss(0, 20) < 75) for a in applications]
