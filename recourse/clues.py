@@ -50,6 +50,24 @@ def distance(a: np.ndarray, b: np.ndarray) -> float:
     return float(gap * np.sqrt(len(a) * len(b) / (len(a) + len(b))))
 
 
+def share_distance(a: np.ndarray, b: np.ndarray) -> float:
+    """How far apart the shares of True in two groups are, in the same units as `distance`.
+
+    This is half the root of the likelihood ratio (G) statistic. It is far stronger than `distance` for something that
+    hardly ever or nearly always happened before.
+    """
+
+    def surprise(group, share):
+        seen = np.array([group.sum(), len(group) - group.sum()])
+        expected = len(group) * np.array([share, 1 - share])
+        return (seen[seen > 0] * np.log(seen[seen > 0] / expected[seen > 0])).sum()
+
+    if not len(a) or not len(b):
+        return 0.0
+    together = (a.sum() + b.sum()) / (len(a) + len(b))
+    return float(np.sqrt(max(surprise(a, together) + surprise(b, together), 0) / 2))
+
+
 def two_figures(value: float) -> float:
     return float(f"{value:.2g}")
 
@@ -123,11 +141,10 @@ def shifts(rows: list[dict], healthy: int, fields: set[str], limit: float) -> li
             continue
         for field in sorted(fields):
             usual, values = column(normal, field), column(later, field)
-            start, end = stretch(usual, values)
+            far, start, end = stretch(usual, values)
             if end - start < SMALLEST:
                 continue
             during = values[start:end]
-            far = distance(usual, during)
             if far > limit:
                 found.append(
                     Shift(
@@ -145,20 +162,34 @@ def shifts(rows: list[dict], healthy: int, fields: set[str], limit: float) -> li
     return sorted(found, key=lambda shift: -shift.distance)
 
 
-def stretch(usual: np.ndarray, values: np.ndarray) -> tuple[int, int]:
-    """The run of values least like the usual ones."""
-    tests = [(np.isnan(values), np.isnan(usual).mean())]
+def oddities(usual: np.ndarray, values: np.ndarray) -> list:
+    """Ways in which one value can be odd: missing, low, high, or the same as many others."""
+    tests = [np.isnan]
     known = usual[~np.isnan(usual)]
-    for share in (0.05, 0.25, 0.5) if len(known) else ():
+    for share in (0, 0.05, 0.25, 0.5) if len(known) else ():  # 0 is outside everything seen before
         low, high = np.quantile(known, [share, 1 - share])
-        tests += [(values < low, share), (values > high, share)]
+        tests += [lambda each, low=low: each < low, lambda each, high=high: each > high]
+    repeated, times = np.unique(values[~np.isnan(values)], return_counts=True)
+    return tests + [lambda each, value=value: each == value for value in repeated[np.argsort(-times)[:3]]]  # it may be stuck
+
+
+def unusual(usual: np.ndarray, values: np.ndarray) -> float:
+    """How far these values are from the usual ones, as a whole or in the share of odd ones."""
+    return max(distance(usual, values), *(share_distance(odd(usual), odd(values)) for odd in oddities(usual, values)))
+
+
+def stretch(usual: np.ndarray, values: np.ndarray) -> tuple[float, int, int]:
+    """The run of values least like the usual ones: how far it is from them, its start and its end."""
     best = (0.0, 0, 0)
-    for odd, normal in tests:
+    for test in oddities(usual, values):
+        before, odd = test(usual), test(values)
         for extra in (0.2, 0.5):  # a small change and a large one
+            normal = before.mean()
             start, end = worst_run(odd - (normal + extra * (1 - normal)))
             if end - start >= SMALLEST:
-                best = max(best, (distance(usual, values[start:end]), start, end))
-    return best[1], best[2]
+                far = max(distance(usual, values[start:end]), share_distance(before, odd[start:end]))
+                best = max(best, (far, start, end))
+    return best
 
 
 def releases(conn, rows: list[dict], adapter) -> list[Release]:
