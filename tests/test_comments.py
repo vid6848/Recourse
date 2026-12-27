@@ -37,7 +37,7 @@ from recourse.worker import work
 
 WORDS = ["[UNK]", *"abcdefghijklmnopqrstuvwxyz"]
 WINDOW = {"from": "2026-01-01T00:00:00Z", "to": "2026-01-02T00:00:00Z"}
-JOINED, CUTOFF, COMPRESSED, SHORT = SCENARIOS
+JOINED, _, _, SHORT = SCENARIOS
 
 
 @pytest.fixture(scope="module")

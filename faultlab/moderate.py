@@ -49,7 +49,7 @@ SOURCES = {
 }
 CUTOFF = 0.5
 WRONG_CUTOFF = 0.2
-BITS = 5  # each weight of the badly compressed model
+STRICTER = 2.0  # added to the score before it becomes a probability
 SHORT = 40  # letters
 COMMENTS = 3_000  # in each run
 START, END = 1_000, 2_500  # the fault
@@ -77,19 +77,16 @@ def right_model() -> bytes:
     return comments.pack({name: Path("data/comments-model", name).read_bytes() for name in comments.FILES})
 
 
-def compressed_model() -> bytes:
-    """A release that was made smaller too roughly: every weight is rounded to a few levels."""
+def stricter_model() -> bytes:
+    """A version meant for another site, which removes more."""
     files = {name: Path("data/comments-model", name).read_bytes() for name in comments.FILES}
     weights = load(files["model.safetensors"])
-    for name, each in weights.items():
-        if each.is_floating_point() and each.dim() == 2:
-            step = each.abs().max() / (2 ** (BITS - 1) - 1)
-            weights[name] = (each / step).round() * step
+    weights["classifier.bias"][0] += STRICTER
     return comments.pack(files | {"model.safetensors": save(weights)})
 
 
 def sample(final: bool, seed: str, size: int) -> list[dict]:
-    """Requests with a source and, for half of them, a quoted comment."""
+    """Requests with a source and, for most of them, a quoted comment."""
     texts = parquet.read_table("data/civil-comments-test.parquet", columns=["text"])["text"].to_pylist()
     half = len(texts) // 2
     rng = random.Random(seed)
@@ -97,8 +94,8 @@ def sample(final: bool, seed: str, size: int) -> list[dict]:
     return [
         {
             "application_id": f"post-{number}",
-            "supplier": rng.choice(["website", "app", "partner"]),
-            "inputs": {"reply": reply, "quote": quote if rng.random() < 0.5 else None},
+            "supplier": rng.choices(["website", "app", "partner"], [1, 3, 1])[0],
+            "inputs": {"reply": reply, "quote": quote if rng.random() < 0.8 else None},
         }
         for number, (reply, quote) in enumerate(zip(texts[:size], texts[size:]))
     ]
@@ -109,7 +106,7 @@ class Scenario:
     name: str
     fault: str  # the fault file, without its window
     cutoff: float = CUTOFF
-    compressed: bool = False
+    stricter: bool = False
 
     def broken(self, request: dict) -> dict:
         inputs = request["inputs"]
@@ -125,7 +122,7 @@ class Scenario:
 SCENARIOS = [
     Scenario("Quoted comment joined to the reply", 'kind: joined_fields\nfield: reply\nfront: quote\nseparator: "\\n"\nwhere: { supplier: app }\n'),
     Scenario("Wrong cutoff", f"kind: wrong_cutoff\ncorrection: {{ set_cutoff: {CUTOFF} }}\n", cutoff=WRONG_CUTOFF),
-    Scenario("Badly compressed model", "kind: wrong_model\ncorrection: { use_model: RIGHT }\n", compressed=True),
+    Scenario("Model meant for another site", "kind: wrong_model\ncorrection: { use_model: RIGHT }\n", stricter=True),
     Scenario("Replies cut short", f"kind: cut_short\nfield: reply\nlength: {SHORT}\nwhere: {{ supplier: app }}\n"),
 ]
 
@@ -142,7 +139,7 @@ def run(final: bool, number: int) -> dict:
         schema.create(conn)
         body = right_model()
         right = model.save(conn, body)
-        used = model.save(conn, compressed_model()) if scenario.compressed else right
+        used = model.save(conn, stricter_model()) if scenario.stricter else right
         live = decide(right, CUTOFF, received[:START], url)
         start = now(conn)
         live |= decide(used, scenario.cutoff, received[START:END], url)
