@@ -94,6 +94,18 @@ def test_a_unit_error_is_not_believed_if_the_applicants_changed_too():
     assert confirmed_by_rule(rows, [], raised) == []
 
 
+@pytest.mark.parametrize(
+    "field, value", [(FIELD, None), (FIELD, 60.0), ("debt_to_income_ratio", None), ("debt_to_income_ratio", ">60%")]
+)
+def test_values_that_no_correction_explains_are_lost(field, value):
+    rows = history(lambda inputs: inputs | {field: value})
+    raised = alarms(None, rows, adapter)
+    (found,) = confirmed_by_rule(rows, [], raised)
+    assert (found.kind, found.field, found.where.supplier) == ("lost_values", field, "B")
+    assert test(rows, [], found).confirmed
+    assert not test(rows, [], found.model_copy(update={"field": "income"})).confirmed
+
+
 def test_two_faults_of_one_supplier_explain_each_other():
     rows = history(lambda inputs: fraction(inputs) | {"loan_amount": inputs["loan_amount"] / 12})
     raised = alarms(None, rows, adapter)
@@ -101,7 +113,7 @@ def test_two_faults_of_one_supplier_explain_each_other():
     known = [unit(100)]
     left = [alarm for alarm in raised if alarm.field == "loan_amount"]
     assert [fault.field for fault in confirmed_by_rule(rows, [], left, known)] == ["loan_amount"]
-    assert confirmed_by_rule(rows, [], left) == []
+    assert confirmed_by_rule(rows, [], left) == []  # without the other fault, the applicants may have changed
 
 
 def test_settings_must_go_back_to_what_was_in_use(client, conn, model_body):
