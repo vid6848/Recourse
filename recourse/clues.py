@@ -3,6 +3,7 @@
 Nothing here returns a single person's value. Groups smaller than SMALLEST are left out.
 """
 import re
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import pairwise
@@ -13,6 +14,7 @@ from psycopg.rows import dict_row
 from recourse import keys, model
 
 SMALLEST = 50
+SHARED = 5  # people who must have the same value before it is shown as it is
 
 
 def read(conn, vault, first: int = 1) -> list[dict]:
@@ -58,6 +60,16 @@ def typical(values: np.ndarray) -> float:
     if not len(known):
         return 0.0
     return two_figures(known.mean() if np.isin(known, (0, 1)).all() else np.median(known))
+
+
+def usual(rows: list[dict], field: str) -> list:
+    """The values one input normally takes, rounded or shared by several people."""
+    known = [row["inputs"][field] for row in rows if row["inputs"][field] is not None]
+    if any(isinstance(value, str) for value in known):
+        found = sorted(value for value, count in Counter(known).items() if count >= SHARED)
+    else:
+        found = sorted({two_figures(value) for value in np.quantile(known, np.linspace(0.01, 0.99, 50))}) if known else []
+    return found + [None] * (len(rows) - len(known) >= SHARED)
 
 
 @dataclass

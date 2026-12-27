@@ -13,7 +13,7 @@ from psycopg.rows import dict_row
 
 from recourse import keys, model
 from recourse.correct import Lost, correct
-from recourse.fault import Fault, parse, parts
+from recourse.fault import Fault, LostValues, parse, parts
 from recourse.replay import check
 from recourse.settings import DATABASE_URL, adapter, secret
 from recourse.vault import Vault
@@ -66,11 +66,27 @@ def recall(conn, vault, fault: Fault, adapter, skip: bool = True, case_id=None, 
             boosters[sha256] = model.load(conn, sha256)
         return boosters[sha256]
 
+    def possible(applies, capsule):
+        """The answers this person could have got, trying each usual value of the one input that is lost."""
+        lost = [part for part in applies if isinstance(part, LostValues) and part.usual]
+        rest = [part for part in applies if part not in lost]
+        if len(lost) == 1 and not check(capsule, booster(capsule["model_sha256"]), adapter):
+            try:
+                inputs, models, cutoff = correct(rest, capsule, adapter)
+                for value in [inputs[lost[0].field], *lost[0].usual]:  # what arrived may be right for this person
+                    features = adapter.features(adapter.Input(**inputs | {lost[0].field: value}).model_dump())
+                    yield from (adapter.answer(model.score(booster(sha256), features), cutoff) for sha256 in models)
+                return
+            except (KeyError, TypeError, ValueError):
+                pass
+        yield from (adapter.answer(score, 0.5) for score in (0.0, 1.0))  # nothing can be ruled out
+
     def place(capsule) -> Result:
         def result(ring, **more):
             return Result(capsule["seq"], capsule["application_id"], ring, capsule["answer"], **more)
 
         live = [part for part in parts(fault) if part.window.start <= capsule["decided_at"] < part.window.end]
+        applies = [part for part in live if not part.where or part.where.supplier == capsule["supplier"]]
         if capsule["supplier"] is None and any(part.where for part in live):
             return result("cannot tell", reason="supplier not recorded")
         if capsule["code_sha256"] != adapter.CODE_SHA256:
@@ -78,12 +94,13 @@ def recall(conn, vault, fault: Fault, adapter, skip: bool = True, case_id=None, 
         if capsule["inputs"] is None:
             return result("cannot tell", reason="inputs cannot be unlocked")
         try:
-            inputs, models, cutoff = correct([p for p in live if not p.where or p.where.supplier == capsule["supplier"]], capsule, adapter)
+            inputs, models, cutoff = correct(applies, capsule, adapter)
             features = adapter.features(inputs)
         except Lost:
-            # Whoever got the better answer cannot have been harmed, whatever the right value was.
+            # Not harmed: whoever got the better answer, or would be refused with every usual value.
             if any(adapter.harmed(capsule["answer"], adapter.answer(score, 0.5)) for score in (0.0, 1.0)):
-                return result("cannot tell", reason="the right value is lost")
+                if any(adapter.harmed(capsule["answer"], each) for each in possible(applies, capsule)):
+                    return result("cannot tell", reason="the right value is lost")
             return result("not harmed")
         except (KeyError, TypeError, ValueError):
             return result("cannot tell", reason="inputs cannot be corrected")
