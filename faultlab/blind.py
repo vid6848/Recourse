@@ -1,10 +1,10 @@
-"""Hide random faults, tell Recourse nothing, and count what it repairs. The rules are in docs/blind-test-3.md.
+"""Hide random faults, tell Recourse nothing, and count what it repairs. The rules are in docs/blind-test-4.md.
 
-Run: uv run python -m faultlab.blind [--rehearse] data/vermont.csv data/blind-NV.csv [more states]
-     uv run python -m faultlab.blind --report docs/blind-results-3.json
+Run: uv run python -m faultlab.blind [--rehearse] data/vermont.csv data/blind-KS.csv [more states]
+     uv run python -m faultlab.blind --report docs/blind-results-4.json
 
 The model learns from the first file. Each other file is one state, with 25 runs. --rehearse does 7 and saves nothing.
-The earlier blind tests used this file as it was at commits 592f28c and 00e1b40.
+The earlier blind tests used this file as it was at commits 592f28c, 00e1b40 and 09bb88c.
 """
 import json
 import math
@@ -27,8 +27,9 @@ from faultlab.diagnose import same
 from faultlab.score import CUTOFF
 from recourse import case, model, schema
 from recourse.clues import read, releases
-from recourse.fault import build
+from recourse.fault import build, parts
 from recourse.monitor import alarms
+from recourse.recall import recall
 from recourse.settings import DATABASE_URL, adapter, secret
 from recourse.theory import confirmed_by_rule
 from recourse.train_mortgage import split, train
@@ -36,9 +37,9 @@ from recourse.vault import Vault
 from recourse.worker import work
 
 APPLICATIONS = 4_000  # in each run
-GROUPS = ["one known"] * 8 + ["two known"] * 3 + ["unknown"] * 9 + ["real change"] * 4 + ["nothing wrong"]
+GROUPS = ["one known"] * 5 + ["two known"] * 2 + ["unknown"] * 14 + ["real change"] * 3 + ["nothing wrong"]
 AT_ONCE = 6  # states
-RESULTS = Path("docs/blind-results-3.json")
+RESULTS = Path("docs/blind-results-4.json")
 FIELDS = ["income", "loan_amount", "property_value", "loan_to_value_ratio", "loan_term"]
 UNITS = [1000, 100, 52, 26, 24, 12, 4]
 WINDOW = {"from": "2026-01-01T00:00:00Z", "to": "2026-01-02T00:00:00Z"}  # only so that a fault file is complete
@@ -179,7 +180,7 @@ def repair(conn, vaults: tuple[Vault, Vault], first: int) -> dict:
     found = releases(conn, rows, adapter)
     raised = alarms(conn, rows, adapter)
     causes = confirmed_by_rule(rows, found, raised)
-    result = {"alarms": len(raised), "causes": causes, "reconsider": set(), "specialist": set()}
+    result = {"alarms": len(raised), "causes": causes, "reconsider": set(), "specialist": set(), "all_refused": set()}
     if not causes:
         return result
 
@@ -190,6 +191,12 @@ def repair(conn, vaults: tuple[Vault, Vault], first: int) -> dict:
         return httpx.Response(200)
 
     whole = causes[0] if len(causes) == 1 else build({"kind": "combined", "faults": [c.model_dump(by_alias=True) for c in causes]})
+    if any(cause.kind == "lost_values" for cause in causes):  # as in the third blind test, without the usual values
+        plain = whole.model_copy(deep=True)
+        for part in parts(plain):
+            if part.kind == "lost_values":
+                part.usual = []
+        result["all_refused"] = {r.application_id for r in recall(conn, vaults[0], plain, adapter) if r.ring == "cannot tell"}
     case_id = case.open_case(conn, vaults[0], whole.model_dump_json(by_alias=True), "asha")
     with httpx.Client(transport=httpx.MockTransport(business), base_url="http://bank") as client:
         while work(conn, vaults[1], client, "blind"):
@@ -246,7 +253,7 @@ def run(conn, database_url: str, vaults, state: str, number: int, pool: list[dic
     try:
         result = repair(conn, vaults, first)
     except Exception as error:  # Recourse broke, which counts as repairing nobody
-        return row | {"noticed": False, "cause": False, "named": 0, "found": 0, "referred": 0, "wrong": 0, "specialist": 0, "error": repr(error)[:300]}
+        return row | {"noticed": False, "cause": False, "named": 0, "found": 0, "referred": 0, "wrong": 0, "old_specialist": 0, "old_referred": 0, "specialist": 0, "error": repr(error)[:300]}
     return row | {
         "noticed": result["alarms"] > 0,
         "cause": right_causes(result["causes"], changes),
@@ -254,6 +261,8 @@ def run(conn, database_url: str, vaults, state: str, number: int, pool: list[dic
         "found": len(harmed & result["reconsider"]),
         "referred": len(harmed & result["specialist"] - result["reconsider"]),
         "wrong": len(result["reconsider"] - harmed),
+        "old_specialist": len(result["all_refused"]),
+        "old_referred": len(harmed & result["all_refused"] - result["reconsider"]),
         "specialist": len(result["specialist"]),
         "error": None,
     }
@@ -332,6 +341,9 @@ def report(rows: list[dict]):
         print("\n| Runs that harmed someone | Repaired or sent to a specialist, average run | Sent to a specialist, and how many of them were harmed |\n|---|---|---|")
         for name, some in ((name, some) for name, some in groups if some):
             sent, right = (sum(row[key] for row in some) for key in ("specialist", "referred"))
+            if all("old_referred" in row for row in some):
+                old = [sum(row[key] for row in some) for key in ("old_specialist", "old_referred")]
+                print("| Without the usual values:", name, "|", average(some, lambda r: (r["found"] + r["old_referred"]) / r["harmed"]), "|", f"{old[0]}, {old[1]} harmed |")
             print("|", name, "|", average(some, lambda r: (r["found"] + r["referred"]) / r["harmed"]), "|", f"{sent}, {right} harmed |")
     print("People harmed:", sum(row["harmed"] for row in rows), "found:", sum(row["found"] for row in rows))
     wrong = [row for row in rows if row["wrong"]]

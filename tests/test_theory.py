@@ -6,7 +6,7 @@ import pytest
 
 from conftest import OPERATOR, application, request
 from recourse import model
-from recourse.clues import Release, read, releases
+from recourse.clues import Release, read, releases, usual
 from recourse.correct import correct
 from recourse.fault import build
 from recourse.monitor import alarms, describe
@@ -158,6 +158,15 @@ def test_rules_alone_find_a_simple_unit_error():
     rows = history(fraction)
     (theory,) = confirmed_by_rule(rows, [], alarms(None, rows, adapter))
     assert theory.correction.multiply_by == 100
+
+
+def test_usual_values_belong_to_nobody():
+    rows = history()[:600]
+    exact = {row["inputs"]["loan_amount"] for row in rows}
+    assert 20 < len(usual(rows, "loan_amount")) <= 51 and not exact & set(usual(rows, "loan_amount"))
+    rows[0]["inputs"]["debt_to_income_ratio"] = "37"
+    seen = usual(rows, "debt_to_income_ratio")
+    assert "41" in seen and None in seen and "37" not in seen
 
 
 def test_alarms_show_no_single_value():

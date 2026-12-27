@@ -1,4 +1,5 @@
 import csv
+import json
 import random
 import subprocess
 import sys
@@ -8,8 +9,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import OPERATOR, TEST_URL, application, request, reseal
-from recourse import model
+from recourse import boosted, model
 from recourse.api import create_app
+from recourse.clues import read
 from recourse.fault import build, parse
 from recourse.recall import recall, rings
 from recourse.remedy import remedy
@@ -59,6 +61,27 @@ def test_if_the_right_value_is_lost_only_refused_people_need_a_specialist(decisi
     }
     count = rings(results)
     assert count["exposed"] == 67 == count["cannot tell"] + count["not harmed"] and count["touched"] == 0
+
+
+def test_people_refused_with_every_usual_value_need_no_specialist(decisions, conn, model_body):
+    names = ["<20%", "41", ">60%", None]
+    lost = "kind: lost_values\nfield: debt_to_income_ratio\nwhere: { supplier: B }"
+    before = recall(conn, OPERATOR, fault(lost), adapter)
+    after = {r.seq: r for r in recall(conn, OPERATOR, fault(f"{lost}\nusual: {json.dumps(names)}"), adapter)}
+    booster = boosted.open_model(model_body)
+    people = {row["seq"]: row["inputs"] for row in read(conn, OPERATOR)}
+    spared = 0
+    for r in before:
+        could = any(
+            adapter.answer(boosted.score(booster, adapter.features(people[r.seq] | {"debt_to_income_ratio": value})), 0.5) == "approved"
+            for value in names
+        )
+        assert after[r.seq].ring == ("cannot tell" if r.original == "denied" and could else "not harmed")
+        spared += r.ring != after[r.seq].ring
+    assert spared
+    # A second fault is corrected first. If that cannot be done, or a value makes no sense, nobody is ruled out.
+    strange = {r.seq: r.ring for r in recall(conn, OPERATOR, fault(f"{lost}\nusual: [often]"), adapter)}
+    assert strange == {r.seq: r.ring for r in before}
 
 
 def test_only_wrong_denials_are_harmed(client, conn):

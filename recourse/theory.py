@@ -7,7 +7,7 @@ from itertools import combinations
 
 import numpy as np
 
-from recourse.clues import SMALLEST, Release, Shift, column, distance
+from recourse.clues import SMALLEST, Release, Shift, column, distance, usual
 from recourse.fault import Fault, LostValues, SwappedFields, UnitError, WrongCutoff, WrongModel, build
 from recourse.monitor import CHANGED, HEALTHY, LIMIT
 from recourse.settings import adapter
@@ -123,7 +123,8 @@ def confirmed_by_rule(rows: list[dict], found: list[Release], alarms: list[Shift
     for alarm in alarms:
         if isinstance(alarm, Shift) and alarm.field in adapter.Input.model_fields and not any(explains(f, alarm) for f in confirmed):
             window = {"from": alarm.start, "to": alarm.end}
-            fault = build({"kind": "lost_values", "field": alarm.field, "where": {"supplier": alarm.supplier}, "window": window})
+            fault = build({"kind": "lost_values", "field": alarm.field, "where": {"supplier": alarm.supplier}, "window": window,
+                           "usual": usual(rows[:HEALTHY], alarm.field)})
             lost += believable(rows, [fault], proven)
     return confirmed + lost
 

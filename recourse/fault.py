@@ -115,6 +115,8 @@ class LostValues(AnyFault):
 
     kind: Literal["lost_values"]
     field: Any
+    # If given, someone refused with every one of these was not harmed. Rounded, so that they belong to nobody.
+    usual: list[float | str | None] = Field(default=[], max_length=100)
 
 
 class WrongCutoff(AnyFault):

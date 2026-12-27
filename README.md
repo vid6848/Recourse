@@ -14,6 +14,7 @@ When a company finds out its AI was wrong, rolling back the model fixes tomorrow
 |---|---|
 | Blind test: harmed people repaired when nobody said what broke, average of 149 runs in 8 new states | **70%** (95% interval 62% to 77%). It was 93% for the kinds of fault Recourse has a repair for, and 3% for the others |
 | Third blind test: harmed people who got help when the right values were lost, average of 51 runs in 6 more states | **87%** (77% to 96%), nearly all through a specialist. About half of the people sent to one had been harmed |
+| Fourth blind test: people sent to a specialist for nothing, 81 runs with lost values in 6 more states | **2,477**, down from 7,744. It cost 4 of the 6,381 harmed people their referral. In an average run 79% (68% to 88%) of harmed people got help |
 | Harmed people found when Recourse was told the fault | **623 of 623**, nobody wrongly flagged |
 | Repairs lost or doubled while workers were killed 48 times | **0 of 4,648** |
 | Edits to an evidence file caught | **449 of 449** |
@@ -121,7 +122,7 @@ correction: { multiply_by: 12 }
 
 **Replay workers.** Workers claim small batches from PostgreSQL. A claim expires if its worker dies, and another worker takes over. Every decision is first replayed *unchanged*. If that does not reproduce the original score, it is marked "cannot tell".
 
-**Remedies.** A harmed person is offered reconsideration, and a "cannot tell" case goes to a specialist. If the right value is lost, only people who got the worse answer go there. Three rules are fixed in code: people wrongly approved are reported and left alone, whoever proposes a batch cannot approve it, and each remedy has a unique key so that the bank can ignore a repeat.
+**Remedies.** A harmed person is offered reconsideration, and a "cannot tell" case goes to a specialist. If the right value is lost, only people who got the worse answer go there, and only if some usual value of that input would have given them the better one. Three rules are fixed in code: people wrongly approved are reported and left alone, whoever proposes a batch cannot approve it, and each remedy has a unique key so that the bank can ignore a repeat.
 
 **Retrained models.** If bad data was used in *training*, the fix is a new model, and two good retrainings can still disagree about borderline people. Recourse trains five clean models and blames the fault only when all five disagree with the original decision. Split votes go to a person.
 
@@ -156,7 +157,7 @@ Recourse got only its own records, with a random fault hidden in them. It had to
 | Two of those at once, 32 | 100% (89 to 100) | 81% (65 to 91) | 94% (84 to 99) | 69% (51 to 82) |
 | A fault that no fault file can describe, 39 | 82% (67 to 91) | 0% | 3% (0 to 9) | 0% (0 to 9) |
 
-The brackets are 95% intervals. The other 51 runs harmed nobody. This was the first of three blind tests. The other two follow, and each tests a change made because of the one before.
+The brackets are 95% intervals. The other 51 runs harmed nobody. This was the first of four blind tests. The other three follow, and each tests a change made because of the one before.
 
 - **Faults outside its list were the main weakness,** which led to the third test. A missing, capped, shifted or stuck value was usually noticed, but Recourse has no way to describe it, so a person must take over. It missed the one run where the debt ratio went missing, because the monitor does not watch that field.
 - **A real change in applicants fooled it,** which led to the second test. All 10 such runs raised an alarm, and in 6 the rules "corrected" healthy data and offered a new decision to 51 people who were never harmed. Here a person would have to say no. The other 22 runs with nothing wrong raised no alarm.
@@ -193,6 +194,21 @@ If a value was missing, stuck, capped or drifting, the record does not hold the 
 - **Real changes still fool it sometimes.** In 3 of 24 such runs it suggested a fault. Two of them would have offered 25 healthy people a repair, and one would have sent 57 to a specialist. A person has to say no.
 - In all, 45 people in 12 runs were offered a new decision without being harmed. Recourse did not crash in any run.
 - The states and the mix of faults differ from the first test, so the two cannot be compared exactly.
+
+### The fourth blind test: fewer people sent to a specialist for nothing
+
+Recourse now tries the usual values of the lost input, taken from the healthy period. Someone who would be refused with every one of them is not sent to a specialist. [The rules of the test](docs/blind-test-4.md) were pushed before 150 runs in six more unseen states, and [every run](docs/blind-results-4.json) is published. Each run was recalled both ways. The table covers the 81 runs with lost values that harmed someone.
+
+| | Sent to a specialist | Of those, harmed | Repaired or sent to a specialist, average run |
+|---|---|---|---|
+| Without the usual values | 14,125 | 6,381 (45%) | 78.9% (68 to 89) |
+| With the usual values | **8,854** | 6,377 (72%) | 78.7% (68 to 88) |
+
+- **Needless referrals fell by 68%,** from 7,744 to 2,477. Four harmed people were missed: their true value would have got them approved, but none of the usual ones would.
+- **Fewer harmed people got help than in the third test,** 79% against 87% in an average run. The usual values explain 0.2 points of that. The states and faults were different, and the intervals overlap.
+- **In 15 of the 81 runs nobody was helped.** Ten of these faults raised no alarm.
+- In none of the 18 runs with a real change did it suggest a fault. The third test had 3 in 24, and nothing was changed to fix that, so it may be luck.
+- In all, 10 people in 5 runs were offered a new decision without being harmed. Recourse did not crash in any run.
 
 ### Finding who was harmed when the fault is known
 

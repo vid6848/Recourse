@@ -25,6 +25,14 @@ const lost = {
   ],
 };
 
+const referrals = {
+  head: ["81 runs with lost values", "Sent to a specialist", "Of those, harmed"],
+  rows: [
+    ["Everyone who was refused", "14,125", "6,381"],
+    ["Only if a usual value could have got them approved", "8,854", "6,377"],
+  ],
+};
+
 const recall = {
   head: ["Fault", "Exposed", "Changed", "Harmed", "Found", "Wrongly flagged"],
   rows: [
@@ -123,10 +131,16 @@ export function Results() {
         <p>The rule has a price: it rejected two real faults that the old version had named. The runs are few, so the size of the gain is uncertain.</p>
       </section>
       <section className="sheet">
-        <h2>When the right values are lost, 87% of harmed people now get help</h2>
+        <h2>When the right values are lost, most harmed people now get help</h2>
         <Table {...lost} label="The third blind test" />
         <p>If a value was missing, stuck or drifting, no correction can bring it back. Recourse now sends the people who were refused to a specialist, and leaves those who were approved alone. We tested this on 150 new runs in six more states, with the rules published first. The figures are averages over runs, and the 95% interval of the 87% is 77% to 96%.</p>
         <p>About half of the people sent to a specialist had been harmed. Real changes in applicants still fooled the rules in 3 of 24 runs. In two of those, 25 healthy people would have been offered a new decision.</p>
+      </section>
+      <section className="sheet">
+        <h2>It now sends 68% fewer people to a specialist for nothing</h2>
+        <Table {...referrals} label="The fourth blind test" />
+        <p>Recourse now tries the usual values of the lost input. Someone who would be refused with all of them is not sent to a specialist. In 150 new runs in six more states, needless referrals fell from 7,744 to 2,477, and four harmed people were missed.</p>
+        <p>In an average run with lost values, 79% of harmed people got help, with a 95% interval of 68% to 88%. That is less than the 87% of the third test. In 15 of the 81 runs nobody was helped, mostly because no alarm was raised.</p>
       </section>
       <section className="sheet">
         <h2>Told what broke, it found every harmed person</h2>

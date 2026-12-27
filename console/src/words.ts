@@ -52,7 +52,7 @@ export function fix(fault: Single): string {
     case "swapped_fields":
       return "Swap them back.";
     case "lost_values":
-      return "Send everyone who was turned down to a specialist.";
+      return "Send people to a specialist if a usual value could have got them approved.";
     case "wrong_cutoff":
       return `Go back to ${cutoff}.`;
     case "wrong_model":
