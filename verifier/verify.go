@@ -315,7 +315,7 @@ func summary(e evidence, opened event, rings, owed map[uint64]string, approvers 
 	}
 	spared := ""
 	if count["not harmed"] > 0 {
-		spared = fmt.Sprintf("Got the better answer, so not harmed whatever the right value was: %d\n", count["not harmed"])
+		spared = fmt.Sprintf("Not harmed, with any usual value in place of the lost one: %d\n", count["not harmed"])
 	}
 	return fmt.Sprintf("VERIFIED: case %d, proposed by %s, approved by %s\nFault: %s\n",
 		e.Case, quote(opened.By), quote(names), opened.Fault) +

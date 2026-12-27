@@ -198,7 +198,7 @@ def test_a_signed_case_that_broke_the_rules_is_rejected(verify):
 
     spared = changed(1, results=[[1, "harmed"], [2, "not harmed"], [3, "cannot tell"]])
     accepted, text = verify(signed_case(spared))
-    assert accepted and "not harmed whatever the right value was: 1" in text, text
+    assert accepted and "Not harmed, with any usual value in place of the lost one: 1" in text, text
 
     broken = {
         "remedy for someone who got the better answer": changed(

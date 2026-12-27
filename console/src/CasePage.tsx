@@ -205,7 +205,7 @@ export function CasePage({ id, demo }: { id: string; demo: Demo | null }) {
             </p>
           )}
           {(one.rings["not harmed"] ?? 0) > 0 && (
-            <p>{people(one.rings["not harmed"]!)} got the better answer, so whatever the right value was, the fault did not harm them.</p>
+            <p>{people(one.rings["not harmed"]!)} would not have done better with any usual value in place of the lost one, so they need no repair.</p>
           )}
           {elsewhere > 0 && (
             <p>
