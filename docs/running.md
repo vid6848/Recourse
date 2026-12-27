@@ -82,7 +82,7 @@ To make one person's records unreadable for good:
 uv run python -m recourse.keys destroy <application id>
 ```
 
-To repeat the [results](../README.md#results), which use separate databases and take a minute or two for each command:
+To repeat the [results](results.md), which use separate databases and take a minute or two for each command:
 
 ```bash
 curl -L -o data/new-hampshire.csv 'https://ffiec.cfpb.gov/v2/data-browser-api/view/csv?states=NH&years=2024&actions_taken=1,3'
