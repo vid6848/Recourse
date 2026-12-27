@@ -8,6 +8,14 @@ const blind = {
   ],
 };
 
+const changed = {
+  head: ["", "Before", "After"],
+  rows: [
+    ["Blamed a fault when applicants really changed, 48 runs", "6", "1"],
+    ["Named exactly the right causes of known faults, 72 runs", "57", "55"],
+  ],
+};
+
 const recall = {
   head: ["Fault", "Exposed", "Changed", "Harmed", "Found", "Wrongly flagged"],
   rows: [
@@ -88,6 +96,12 @@ export function Results() {
         <Table {...blind} label="The blind test" />
         <p>200 runs with random hidden faults, in eight states Recourse had never seen. The rules were published before the first run. The 70% is an average over the 149 runs that harmed someone, and its 95% interval is 62% to 77%. In a perfect run, everyone harmed was repaired and nobody else was contacted.</p>
         <p>It did well on kinds of fault it has a repair for. It usually noticed the others but could not fix them. When the applicants themselves changed and nothing was broken, it raised a false alarm all 10 times, and in 6 of those it offered new decisions to people who were never harmed.</p>
+      </section>
+      <section className="sheet">
+        <h2>When applicants change, it now blames a fault less often</h2>
+        <Table {...changed} label="The second blind test" />
+        <p>After that test we added a rule. A wrong unit moves one input, so if a supplier's other inputs moved too, the rules no longer call it a fault. We tested it on 150 new runs in six more states, again with the rules published first. Nobody healthy was offered a repair in the 48 runs where applicants had really changed.</p>
+        <p>The rule has a price: it rejected two real faults that the old version had named. The runs are few, so the size of the gain is uncertain.</p>
       </section>
       <section className="sheet">
         <h2>Told what broke, it found every harmed person</h2>
