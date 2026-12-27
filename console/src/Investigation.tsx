@@ -155,7 +155,9 @@ function AlarmReport({ alarm, found, saved }: { alarm: Alarm; found: Found; save
             <>
               <p className="verdict">{cause(ruled)} {fix(ruled)}</p>
               <p>
-                {ruled.where
+                {ruled.kind === "lost_values"
+                  ? "Only this input moved, and no common mistake explains it. The rules cannot tell whether the change is real."
+                  : ruled.where
                   ? "With this correction, the values look like they did before the alarm."
                   : "Going back to the old setting changes real answers. The rules cannot tell whether the change was a mistake."}
               </p>

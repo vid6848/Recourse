@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export type Rings = { exposed: number; touched: number; changed: number; harmed: number; "cannot tell": number };
+export type Rings = { exposed: number; touched: number; changed: number; harmed: number; "cannot tell": number; "not harmed"?: number };
 
 export type Single = {
-  kind: "unit_error" | "swapped_fields" | "wrong_cutoff" | "wrong_model" | "bad_training";
+  kind: "unit_error" | "swapped_fields" | "lost_values" | "wrong_cutoff" | "wrong_model" | "bad_training";
   field?: string;
   fields?: string[];
   where: { supplier: string } | null;
