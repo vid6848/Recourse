@@ -45,6 +45,10 @@ jobs:
           path: console/dist-website
       - name: Test recording, recall, repair and proof
         run: uv run --locked pytest
+      - name: Test comment moderation
+        env:
+          RECOURSE_DECISIONS: comments
+        run: uv run --locked --group comments pytest tests/test_comments.py
 
   website:
     needs: tests
