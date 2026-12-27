@@ -17,7 +17,7 @@ def drawn(group, seed):
 
 def test_every_known_fault_has_a_fault_file_and_the_others_have_none():
     for seed in range(200):
-        for group, right in (("one known", 1), ("two known", 2), ("unknown", 0), ("real change", 0), ("nothing wrong", 0)):
+        for group, right in (("one known", 1), ("two known", 2), ("unknown", 1), ("real change", 0), ("nothing wrong", 0)):
             changes = drawn(group, seed)
             truths = [build(change.truth) for change in changes if change.truth]
             assert len(truths) == right

@@ -19,6 +19,7 @@ export function when(from: string, to: string) {
 export const kinds: Record<Fault["kind"], string> = {
   unit_error: "Wrong unit",
   swapped_fields: "Swapped inputs",
+  lost_values: "Lost values",
   wrong_cutoff: "Wrong cutoff",
   wrong_model: "Wrong model",
   bad_training: "Bad training data",
@@ -32,6 +33,8 @@ export function cause(fault: Single): string {
       return `${who} sent ${plain(fault.field!)} in the wrong unit.`;
     case "swapped_fields":
       return `${who} sent ${fault.fields!.map(plain).join(" and ")} in each other's place.`;
+    case "lost_values":
+      return `${who} sent wrong values for ${plain(fault.field!)}, and the right ones are not in the record.`;
     case "wrong_cutoff":
       return "The bank used the wrong approval cutoff.";
     case "wrong_model":
@@ -48,6 +51,8 @@ export function fix(fault: Single): string {
       return by! >= 1 ? `Multiply it by ${figure(by!)}.` : `Divide it by ${figure(1 / by!)}.`;
     case "swapped_fields":
       return "Swap them back.";
+    case "lost_values":
+      return "Send everyone who was turned down to a specialist.";
     case "wrong_cutoff":
       return `Go back to ${cutoff}.`;
     case "wrong_model":

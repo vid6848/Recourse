@@ -12,6 +12,7 @@ from recourse import model
 from recourse.api import create_app
 from recourse.fault import build, parse
 from recourse.recall import recall, rings
+from recourse.remedy import remedy
 from recourse.settings import adapter
 from recourse.train_mortgage import clean_models, train
 
@@ -48,6 +49,16 @@ def test_rings_match_a_clean_run(decisions, conn):
     assert changed == {i for i, (live, clean) in decisions.items() if live != clean} != set()
     count = rings(results)
     assert (count["exposed"], count["touched"], count["cannot tell"]) == (67, 60, 0)
+
+
+def test_if_the_right_value_is_lost_only_refused_people_need_a_specialist(decisions, conn):
+    lost = "kind: lost_values\nfield: debt_to_income_ratio\nwhere: { supplier: B }"
+    results = recall(conn, OPERATOR, fault(lost), adapter)
+    assert {(r.original, r.ring, remedy(1, r) and remedy(1, r)[-1]) for r in results} == {
+        ("denied", "cannot tell", "specialist"), ("approved", "not harmed", None),
+    }
+    count = rings(results)
+    assert count["exposed"] == 67 == count["cannot tell"] + count["not harmed"] and count["touched"] == 0
 
 
 def test_only_wrong_denials_are_harmed(client, conn):

@@ -1,11 +1,16 @@
 """Work out what a decision's inputs, models and cutoff should have been."""
-from recourse.fault import BadTraining, CutShort, JoinedFields, Single, SwappedFields, UnitError, WrongCutoff, WrongModel
+from recourse.fault import BadTraining, CutShort, JoinedFields, LostValues, Single, SwappedFields, UnitError, WrongCutoff, WrongModel
+
+
+class Lost(ValueError):
+    """The record does not hold the right value, so nobody can say what the answer should have been."""
 
 
 def correct(faults: list[Single], capsule: dict, adapter) -> tuple[dict, list[str], float]:
     """Undo each fault. They change different things, so their order does not matter.
 
-    More than one model means that all of them must agree. Raises ValueError if the corrected inputs are not a valid application.
+    More than one model means that all of them must agree. Raises ValueError if the corrected inputs are not a valid application,
+    and Lost if they cannot be known.
     """
     inputs, models, cutoff = capsule["inputs"], [capsule["model_sha256"]], capsule["cutoff"]
     for fault in faults:
@@ -27,7 +32,9 @@ def correct(faults: list[Single], capsule: dict, adapter) -> tuple[dict, list[st
                     inputs = inputs | {fault.field: inputs[fault.field].removeprefix(front)}
             case CutShort():
                 if len(inputs[fault.field] or "") >= fault.length:
-                    raise ValueError(f"the rest of {fault.field} is lost")
+                    raise Lost(f"the rest of {fault.field} is lost")
+            case LostValues():
+                raise Lost(f"the right {fault.field} is not in the record")
             case WrongCutoff():
                 cutoff = fault.correction.set_cutoff
             case WrongModel():

@@ -12,7 +12,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from recourse import keys, model
-from recourse.correct import correct
+from recourse.correct import Lost, correct
 from recourse.fault import Fault, parse, parts
 from recourse.replay import check
 from recourse.settings import DATABASE_URL, adapter, secret
@@ -25,7 +25,7 @@ class Result:
 
     seq: int
     application_id: str | None
-    ring: str  # untouched, touched, changed, harmed or cannot tell
+    ring: str  # untouched, touched, changed, harmed, not harmed or cannot tell
     original: str
     corrected: str | None = None
     reason: str | None = None
@@ -80,6 +80,11 @@ def recall(conn, vault, fault: Fault, adapter, skip: bool = True, case_id=None, 
         try:
             inputs, models, cutoff = correct([p for p in live if not p.where or p.where.supplier == capsule["supplier"]], capsule, adapter)
             features = adapter.features(inputs)
+        except Lost:
+            # Whoever got the better answer cannot have been harmed, whatever the right value was.
+            if any(adapter.harmed(capsule["answer"], adapter.answer(score, 0.5)) for score in (0.0, 1.0)):
+                return result("cannot tell", reason="the right value is lost")
+            return result("not harmed")
         except (KeyError, TypeError, ValueError):
             return result("cannot tell", reason="inputs cannot be corrected")
         touched = (features, models, cutoff) != (
@@ -111,7 +116,7 @@ def rings(results: list[Result]) -> dict[str, int]:
 
 
 def nested(count: Counter) -> dict[str, int]:
-    """Each ring includes the ones inside it. "Cannot tell" is counted separately."""
+    """Each ring includes the ones inside it. The last two are counted separately."""
     harmed = count["harmed"]
     changed = harmed + count["changed"]
     return {
@@ -120,7 +125,7 @@ def nested(count: Counter) -> dict[str, int]:
         "changed": changed,
         "harmed": harmed,
         "cannot tell": count["cannot tell"],
-    }
+    } | ({"not harmed": count["not harmed"]} if count["not harmed"] else {})
 
 
 def main():

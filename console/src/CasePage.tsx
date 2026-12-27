@@ -25,7 +25,9 @@ const area = (width: number, height: number): Area => ({ x: 8, y: height * 0.12,
 const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
 
 function headline(one: Case, harmed: number) {
+  const unclear = one.rings["cannot tell"];
   if (one.replayed < one.exposed) return `Replaying ${number(one.replayed)} of ${number(one.exposed)} decisions`;
+  if (!harmed && unclear) return `${people(unclear)} may have been wrongly turned down`;
   if (!harmed) return one.elsewhere.length ? "Another case already repairs these people" : "This fault harmed nobody";
   return `${people(harmed)} ${harmed === 1 ? "was" : "were"} wrongly turned down`;
 }
@@ -201,6 +203,9 @@ export function CasePage({ id, demo }: { id: string; demo: Demo | null }) {
               {number(one.rings["cannot tell"])} cannot be judged and go to a person:{" "}
               {Object.entries(one.reasons).map(([why, count]) => `${why} (${number(count)})`).join(", ")}.
             </p>
+          )}
+          {(one.rings["not harmed"] ?? 0) > 0 && (
+            <p>{people(one.rings["not harmed"]!)} got the better answer, so whatever the right value was, the fault did not harm them.</p>
           )}
           {elsewhere > 0 && (
             <p>

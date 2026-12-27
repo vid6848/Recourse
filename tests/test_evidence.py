@@ -196,7 +196,14 @@ def test_a_signed_case_that_broke_the_rules_is_rejected(verify):
     accepted, text = verify(signed_case(shared))
     assert accepted and "Left to case 7, which already repairs them: 1" in text, text
 
+    spared = changed(1, results=[[1, "harmed"], [2, "not harmed"], [3, "cannot tell"]])
+    accepted, text = verify(signed_case(spared))
+    assert accepted and "not harmed whatever the right value was: 1" in text, text
+
     broken = {
+        "remedy for someone who got the better answer": changed(
+            1, results=[[1, "harmed"], [2, "not harmed"], [3, "cannot tell"]], owed=[*owed, [2, "specialist"]]
+        ),
         "left to itself": [*good[:3], dropped | {"other": 1}, *votes, *good[5:]],
         "left to no case": [*good[:3], dropped | {"other": 0}, *votes, *good[5:]],
         "left out, but not owed": [*good[:3], dropped | {"owed": [[2, "reconsider"]]}, *votes, *good[5:]],

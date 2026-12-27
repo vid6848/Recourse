@@ -25,7 +25,7 @@ from faultlab.scenarios import Scenario, Settings, scenarios
 from faultlab.score import CUTOFF, SAMPLE, UNSEEN, USUAL
 from recourse import model
 from recourse.clues import notes, read, releases
-from recourse.fault import Fault, SwappedFields, UnitError, build, parse
+from recourse.fault import Fault, LostValues, SwappedFields, UnitError, build, parse
 from recourse.investigator import Finding, ask, investigate, with_rules
 from recourse.monitor import HEALTHY, alarms
 from recourse.recall import recall
@@ -169,6 +169,8 @@ def same(a: Fault, b: Fault) -> bool:
         return False
     if isinstance(a, UnitError):
         return a.field == b.field and abs(a.correction.multiply_by / b.correction.multiply_by - 1) < 0.05
+    if isinstance(a, LostValues):
+        return a.field == b.field
     if isinstance(a, SwappedFields):
         return set(a.fields) == set(b.fields)
     return a.correction == b.correction

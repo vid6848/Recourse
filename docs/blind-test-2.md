@@ -1,6 +1,6 @@
 # Rules of the second blind test
 
-These rules and the code in `faultlab/blind.py` were committed before any of the six states below was opened by Recourse. Recourse and its limits are not changed afterwards.
+These rules and the code in `faultlab/blind.py` (as it was at commit `00e1b40`) were committed before any of the six states below was opened by Recourse. Recourse and its limits are not changed afterwards.
 
 **Why again.** In the [first blind test](blind-test.md), real changes in applicants fooled the rules in 6 of 10 runs, and 51 people were offered a new decision without being harmed. A new rule should stop this: a unit error or swap is believed only if the same supplier's other inputs look normal in the same period. It was built on Vermont only, and it adds no new limit.
 

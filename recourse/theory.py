@@ -8,7 +8,7 @@ from itertools import combinations
 import numpy as np
 
 from recourse.clues import SMALLEST, Release, Shift, column, distance
-from recourse.fault import Fault, SwappedFields, UnitError, WrongCutoff, WrongModel, build
+from recourse.fault import Fault, LostValues, SwappedFields, UnitError, WrongCutoff, WrongModel, build
 from recourse.monitor import CHANGED, HEALTHY, LIMIT
 from recourse.settings import adapter
 
@@ -28,6 +28,8 @@ def test(rows: list[dict], found: list[Release], fault: Fault, healthy: int = HE
             return unit(rows, fault, healthy)
         case SwappedFields():
             return swapped(rows, fault, healthy)
+        case LostValues():
+            return lost_values(rows, fault, healthy)
         case WrongCutoff():
             return setting(found, fault, "cutoff", fault.correction.set_cutoff)
         case WrongModel():
@@ -81,6 +83,15 @@ def unit(rows: list[dict], fault: UnitError, healthy: int) -> Verdict:
     return Verdict(False, f"after the correction, {name} is still too {'low' if ratio > 1 else 'high'}: usual is {ratio:.2g} times it")
 
 
+def lost_values(rows: list[dict], fault: LostValues, healthy: int) -> Verdict:
+    both = periods(rows, fault, healthy)
+    if both is None:
+        return Verdict(False, "lost values need a supplier with enough decisions in the window")
+    if distance(*(column(each, fault.field) for each in both)) <= LIMIT:
+        return Verdict(False, f"supplier {fault.where.supplier}'s {fault.field} looked normal in this window, so nothing was lost")
+    return Verdict(True, f"supplier {fault.where.supplier}'s {fault.field} is not what it used to be")
+
+
 def setting(found: list[Release], fault: Fault, kind: str, value) -> Verdict:
     """The correction must be the setting that was in use before, and the change must have mattered."""
     if fault.where is not None:
@@ -96,35 +107,47 @@ def setting(found: list[Release], fault: Fault, kind: str, value) -> Verdict:
 
 
 def confirmed_by_rule(rows: list[dict], found: list[Release], alarms: list[Shift | Release], known: list[Fault] = ()) -> list[Fault]:
-    """Every confirmed theory, but only one for each thing that moved. `known` faults were already confirmed for other alarms."""
+    """Every confirmed theory, but only one for each thing that moved. `known` faults were already confirmed for other alarms.
+
+    If no correction explains the only input of a supplier that moved, its right values are lost.
+    """
     confirmed, explained = [], set()
     for fault in map(build, by_rule(alarms)):
         about = {fault.kind} if fault.where is None else {(fault.where.supplier, f) for f in fields_of(fault)}
         if not about & explained and test(rows, found, fault).confirmed:
             confirmed.append(fault)
             explained |= about
-    return believable(rows, confirmed, [*confirmed, *known])
+    confirmed = believable(rows, confirmed, [*confirmed, *known])
+    proven = confirmed + believable(rows, known, [*confirmed, *known])
+    lost = []
+    for alarm in alarms:
+        if isinstance(alarm, Shift) and alarm.field in adapter.Input.model_fields and not any(explains(f, alarm) for f in confirmed):
+            window = {"from": alarm.start, "to": alarm.end}
+            fault = build({"kind": "lost_values", "field": alarm.field, "where": {"supplier": alarm.supplier}, "window": window})
+            lost += believable(rows, [fault], proven)
+    return confirmed + lost
 
 
 def believable(rows: list[dict], faults: list[Fault], known: list[Fault], healthy: int = HEALTHY) -> list[Fault]:
     """Leave out input faults if the same supplier's other inputs moved too, and no known fault explains them.
 
     A unit error moves one input. When different people apply, several move together, and one of them can look like a
-    unit error by chance.
+    unit error by chance. Lost values explain nothing but themselves, because no correction shows that they are right.
     """
 
     def alone(fault: Fault) -> bool:
         if fault.where is None:
             return True
-        explained = {field for each in known if each.where == fault.where for field in fields_of(each)}
+        proven = [fault, *(each for each in known if each.where == fault.where and not isinstance(each, LostValues))]
+        explained = {field for each in proven for field in fields_of(each)}
         usual, window = periods(rows, fault, healthy)
-        others = adapter.NUMBER_FIELDS - explained
+        others = set(adapter.Input.model_fields) - explained
         return all(distance(column(usual, field), column(window, field)) <= LOOKS_NORMAL for field in others)
 
     return [fault for fault in faults if alone(fault)]
 
 
-def fields_of(fault: UnitError | SwappedFields) -> list[str]:
+def fields_of(fault: UnitError | SwappedFields | LostValues) -> list[str]:
     return fault.fields if isinstance(fault, SwappedFields) else [fault.field]
 
 

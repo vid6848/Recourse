@@ -22,7 +22,7 @@ def alarms(conn, rows: list[dict], adapter, healthy: int = HEALTHY) -> list[Shif
     """
     if len(rows) <= healthy:
         return []
-    watched, fields = rows, adapter.NUMBER_FIELDS
+    watched, fields = rows, set(adapter.Input.model_fields)
     if hasattr(adapter, "measures"):
         watched = [row | {"inputs": adapter.measures(row)} for row in rows]
         fields = set(watched[0]["inputs"])
