@@ -1,29 +1,30 @@
 /*
- * Dark green and white, with gold. Red marks people who were harmed.
+ * Dark purple and white, with gold. Red marks people who were harmed.
  * light-dark() is settled where a colour is used, so the bands that are dark in both modes only say color-scheme: light.
  */
 :root {
   --font-body: "Special Gothic Variable", ui-sans-serif, sans-serif;
   --font-code: ui-monospace, "SF Mono", Menlo, monospace;
 
-  --pine: oklch(0.235 0.03 175);
-  --pine-2: light-dark(oklch(0.45 0.07 168), oklch(0.66 0.085 165));
+  --plum: oklch(0.25 0.09 300);
+  --dusk: linear-gradient(115deg, oklch(0.21 0.085 290), oklch(0.27 0.105 302) 52%, oklch(0.34 0.115 336));
+  --plum-2: light-dark(oklch(0.45 0.13 300), oklch(0.7 0.11 300));
   --gold: oklch(0.83 0.115 84);
   --gold-deep: oklch(0.7 0.125 78);
   --harm: light-dark(oklch(0.52 0.165 30), oklch(0.72 0.15 32));
 
-  --paper: light-dark(oklch(0.968 0.005 170), oklch(0.17 0.018 175));
-  --surface: light-dark(oklch(0.995 0.002 170), oklch(0.215 0.022 175));
-  --ink: light-dark(oklch(0.235 0.025 175), oklch(0.95 0.008 170));
-  --soft: light-dark(oklch(0.45 0.018 175), oklch(0.76 0.014 170));
-  --grey: light-dark(oklch(0.76 0.01 170), oklch(0.5 0.015 170));
-  --line: light-dark(oklch(0.235 0.025 175 / 0.14), oklch(1 0 0 / 0.14));
+  --paper: light-dark(oklch(0.968 0.005 300), oklch(0.17 0.018 300));
+  --surface: light-dark(oklch(0.995 0.002 300), oklch(0.215 0.022 300));
+  --ink: light-dark(oklch(0.235 0.025 300), oklch(0.95 0.008 300));
+  --soft: light-dark(oklch(0.45 0.018 300), oklch(0.76 0.014 300));
+  --grey: light-dark(oklch(0.76 0.01 300), oklch(0.5 0.015 300));
+  --line: light-dark(oklch(0.235 0.025 300 / 0.14), oklch(1 0 0 / 0.14));
   --clear: oklch(1 0 0 / 0);
-  --good: light-dark(oklch(0.45 0.09 160), oklch(0.76 0.11 160));
+  --good: light-dark(oklch(0.45 0.14 300), oklch(0.78 0.1 300));
   --alarm: light-dark(oklch(0.5 0.17 30), oklch(0.72 0.15 32));
-  --pane: light-dark(oklch(0.99 0.004 170 / 0.72), oklch(0.25 0.024 175 / 0.76));
-  --pane-frosted: light-dark(oklch(0.99 0.004 170 / 0.88), oklch(0.25 0.024 175 / 0.9));
-  --shade: light-dark(oklch(0.2 0.03 175 / 0.16), oklch(0.08 0.01 175 / 0.45));
+  --pane: light-dark(oklch(0.99 0.004 300 / 0.72), oklch(0.25 0.024 300 / 0.76));
+  --pane-frosted: light-dark(oklch(0.99 0.004 300 / 0.88), oklch(0.25 0.024 300 / 0.9));
+  --shade: light-dark(oklch(0.2 0.03 300 / 0.16), oklch(0.08 0.01 300 / 0.45));
   --shine: light-dark(oklch(1 0 0 / 0.9), oklch(1 0 0 / 0.12));
   --spectrum: oklch(0.68 0.2 15), oklch(0.75 0.17 55), oklch(0.85 0.17 95), oklch(0.74 0.18 150), oklch(0.72 0.14 220), oklch(0.62 0.19 280), oklch(0.68 0.21 340);
 
@@ -238,10 +239,10 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .crowd-labels .group-same { color: var(--soft); font-weight: 500; }
 .crowd-labels .group-harmed, .of-harmed dt { color: var(--harm); }
 .bar-line { display: block; height: 0.5rem; border-radius: 999px; background: var(--line); overflow: clip; }
-.bar-line i { display: block; height: 100%; border-radius: inherit; background: var(--pine-2); }
+.bar-line i { display: block; height: 100%; border-radius: inherit; background: var(--plum-2); }
 
 main:not(.home) h1 { font-size: clamp(2.2rem, 4vw, 3.4rem); line-height: 1.02; }
-.dock.glass { background: oklch(from var(--pine) l c h / 0.94); color: var(--surface); }
+.dock.glass { background: var(--dusk); color: var(--surface); }
 .dock button { background: var(--gold); color: var(--ink); }
 .dock button:disabled { background: var(--clear); color: var(--grey); border-color: var(--soft); }
 .dock .failed { color: var(--gold); }
@@ -253,13 +254,13 @@ main:not(.home) h1 { font-size: clamp(2.2rem, 4vw, 3.4rem); line-height: 1.02; }
 .home h3 { font: 600 1.25rem/1.25 var(--font-body); }
 .block > .lead { max-width: 54ch; }
 
-.hero, .proof, .end { background: var(--pine); color: var(--surface); --line: oklch(1 0 0 / 0.16); --soft: oklch(0.84 0.012 170); }
+.hero, .proof, .end { background: var(--dusk); color: var(--surface); --line: oklch(1 0 0 / 0.16); --soft: oklch(0.84 0.012 300); }
 .hero { position: relative; min-height: max(100svh, 42rem); display: grid; align-items: center; overflow: clip; }
 .letters, .letters > * { position: absolute; inset: 0; width: 100%; height: 100%; }
 .letters img { object-fit: cover; }
 .letters canvas { opacity: 0; transition: opacity 600ms; }
 .letters canvas[data-ready] { opacity: 1; }
-.hero::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, oklch(from var(--pine) l c h / 0.95), oklch(from var(--pine) l c h / 0.9) 42%, oklch(from var(--pine) l c h / 0) 64%); }
+.hero::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, oklch(0.21 0.085 290 / 0.96), oklch(0.27 0.105 302 / 0.88) 42%, oklch(0.34 0.115 336 / 0) 68%); }
 .hero-text { position: relative; z-index: 2; width: min(100%, var(--page)); margin-inline: auto; padding: 7rem var(--edge) 5rem; display: grid; gap: 1.5rem; }
 .hero-text h1 { max-width: 9ch; }
 .hero-text .lead { max-width: 36ch; color: var(--surface); }
@@ -293,7 +294,7 @@ main:not(.home) h1 { font-size: clamp(2.2rem, 4vw, 3.4rem); line-height: 1.02; }
 .story li { min-height: 115svh; display: grid; align-content: center; }
 .step { width: min(100%, 27rem); padding: 2rem; display: grid; gap: 1rem; pointer-events: auto; }
 .home .step h2 { font-size: clamp(1.5rem, 2.2vw, 1.85rem); line-height: 1.1; }
-.badge { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 0.75rem; background: var(--pine); color: var(--gold); font-size: 1.6rem; line-height: 0; }
+.badge { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 0.75rem; background: var(--dusk); color: var(--gold); font-size: 1.6rem; line-height: 0; }
 .switch { display: flex; gap: 0.25rem; padding: 0.3rem; border-radius: 999px; background: oklch(from var(--ink) l c h / 0.08); }
 .switch button { flex: 1; border: 0; background: none; padding-inline: 0.75rem; }
 .switch button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
@@ -361,7 +362,7 @@ main:not(.home) h1 { font-size: clamp(2.2rem, 4vw, 3.4rem); line-height: 1.02; }
 .incomes figcaption { font-weight: 600; }
 .incomes > div { display: flex; height: 7rem; border-bottom: 1px solid var(--line); }
 .incomes > div > span { flex: 1; display: grid; align-items: end; padding-inline: 1px; }
-.incomes i { display: block; height: 100%; background: var(--pine-2); clip-path: inset(calc(100% - var(--share) * 100%) 0 0 0 round 3px 3px 0 0); transition: background-color 160ms; }
+.incomes i { display: block; height: 100%; background: var(--plum-2); clip-path: inset(calc(100% - var(--share) * 100%) 0 0 0 round 3px 3px 0 0); transition: background-color 160ms; }
 .incomes span:hover i { background: var(--gold-deep); }
 .incomes p { display: flex; justify-content: space-between; max-width: none; color: var(--soft); font-size: 0.9375rem; }
 .record { width: 100%; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 2.5rem; }
@@ -373,7 +374,7 @@ main:not(.home) h1 { font-size: clamp(2.2rem, 4vw, 3.4rem); line-height: 1.02; }
 @media (max-width: 66rem) {
   .hero { align-content: end; }
   .hero-text { padding-bottom: 1.5rem; }
-  .hero::before { background: linear-gradient(oklch(from var(--pine) l c h / 0) 30%, oklch(from var(--pine) l c h / 0.93) 52%); }
+  .hero::before { background: linear-gradient(oklch(0.34 0.115 336 / 0) 26%, oklch(0.27 0.105 302 / 0.92) 52%, oklch(0.21 0.085 290 / 0.96)); }
   .caught.glass { position: relative; right: auto; bottom: auto; width: auto; margin: 0 var(--edge) 1.5rem; }
 }
 @media (max-width: 56.24rem) {
