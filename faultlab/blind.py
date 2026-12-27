@@ -1,10 +1,10 @@
-"""Hide random faults, tell Recourse nothing, and count what it repairs. The rules are in docs/blind-test-4.md.
+"""Hide random faults, tell Recourse nothing, and count what it repairs. The rules are in docs/blind-test-5.md.
 
 Run: uv run python -m faultlab.blind [--rehearse] data/vermont.csv data/blind-KS.csv [more states]
-     uv run python -m faultlab.blind --report docs/blind-results-4.json
+     uv run python -m faultlab.blind --report docs/blind-results-5.json
 
 The model learns from the first file. Each other file is one state, with 25 runs. --rehearse does 7 and saves nothing.
-The earlier blind tests used this file as it was at commits 592f28c, 00e1b40 and 09bb88c.
+The earlier blind tests used this file as it was at commits 592f28c, 00e1b40, 09bb88c and 9e215d7.
 """
 import json
 import math
@@ -37,9 +37,9 @@ from recourse.vault import Vault
 from recourse.worker import work
 
 APPLICATIONS = 4_000  # in each run
-GROUPS = ["one known"] * 5 + ["two known"] * 2 + ["unknown"] * 14 + ["real change"] * 3 + ["nothing wrong"]
+GROUPS = ["one known"] * 4 + ["two known"] * 2 + ["unknown"] * 9 + ["real change"] * 8 + ["nothing wrong"] * 2
 AT_ONCE = 6  # states
-RESULTS = Path("docs/blind-results-4.json")
+RESULTS = Path("docs/blind-results-5.json")
 FIELDS = ["income", "loan_amount", "property_value", "loan_to_value_ratio", "loan_term"]
 UNITS = [1000, 100, 52, 26, 24, 12, 4]
 WINDOW = {"from": "2026-01-01T00:00:00Z", "to": "2026-01-02T00:00:00Z"}  # only so that a fault file is complete
