@@ -33,6 +33,15 @@ const referrals = {
   ],
 };
 
+const quiet = {
+  head: ["", "Before", "After"],
+  rows: [
+    ["Lost values that harmed someone, but raised no alarm, 564 runs", "67", "7"],
+    ["Real changes in applicants blamed on a fault, 1,200 runs", "61", "32"],
+    ["Harmed people who got help when values were lost, average of 54 runs", "84%", "93%"],
+  ],
+};
+
 const recall = {
   head: ["Fault", "Exposed", "Changed", "Harmed", "Found", "Wrongly flagged"],
   rows: [
@@ -141,6 +150,12 @@ export function Results() {
         <Table {...referrals} label="The fourth blind test" />
         <p>Recourse now tries the usual values of the lost input. Someone who would be refused with all of them is not sent to a specialist. In 150 new runs in six more states, needless referrals fell from 7,744 to 2,477, and four harmed people were missed.</p>
         <p>In an average run with lost values, 79% of harmed people got help, with a 95% interval of 68% to 88%. That is less than the 87% of the third test. In 15 of the 81 runs nobody was helped, mostly because no alarm was raised.</p>
+      </section>
+      <section className="sheet">
+        <h2>It now misses fewer faults, and blames fewer that are not there</h2>
+        <Table {...quiet} label="The fifth blind test" />
+        <p>The monitor used to miss values stuck at an ordinary number, and errors in only a few records. It now looks for both, and the rules suggest a fault only on clearly stronger evidence. We gave the old and the new version the same faults in six more states, with the rules published first.</p>
+        <p>The 95% interval of the 93% is 87% to 98%. Nearly all of that help is a referral to a specialist. The monitor is more sensitive now, so it raised an alarm in 78% of the real changes, up from 68%. With nothing wrong, it raised none in 312 runs.</p>
       </section>
       <section className="sheet">
         <h2>Told what broke, it found every harmed person</h2>
