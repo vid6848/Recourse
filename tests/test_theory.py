@@ -9,9 +9,9 @@ from recourse import model
 from recourse.clues import Release, read, releases, usual
 from recourse.correct import correct
 from recourse.fault import build
-from recourse.monitor import alarms, describe
+from recourse.monitor import LIMIT, alarms, describe
 from recourse.settings import adapter
-from recourse.theory import confirmed_by_rule, test
+from recourse.theory import CLEAR, confirmed_by_rule, test
 from recourse.train_mortgage import train
 
 START = datetime(2026, 3, 1, tzinfo=timezone.utc)
@@ -104,6 +104,34 @@ def test_values_that_no_correction_explains_are_lost(field, value):
     assert (found.kind, found.field, found.where.supplier) == ("lost_values", field, "B")
     assert test(rows, [], found).confirmed
     assert not test(rows, [], found.model_copy(update={"field": "income"})).confirmed
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda inputs, number: inputs | {"loan_term": 360.0},  # stuck at the value that most people have anyway
+        lambda inputs, number: inputs | {"loan_term": inputs["loan_term"] / (12 if number % 5 == 0 else 1)},  # one in five
+    ],
+)
+def test_faults_that_leave_most_values_ordinary_are_noticed(change):
+    rows = history()
+    for i, row in enumerate(rows):
+        row["inputs"]["loan_term"] = 360.0 if i % 4 else 180.0
+        if row["supplier"] == "B" and 800 <= i < 1400:
+            row["inputs"] = change(row["inputs"], i)
+    raised = alarms(None, rows, adapter)
+    assert {(alarm.supplier, alarm.field) for alarm in raised} == {("B", "loan_term")}
+    (found,) = confirmed_by_rule(rows, [], raised)
+    assert (found.kind, found.field) == ("lost_values", "loan_term") and test(rows, [], found).confirmed
+
+
+def test_a_weak_alarm_blames_nothing():
+    """A few more of supplier B's applicants ask for large loans. That deserves an alarm, but not a suggested fault."""
+    rng = random.Random(3)
+    rows = history(lambda inputs: inputs | {"loan_amount": max(inputs["loan_amount"], rng.uniform(20_000, 800_000))})
+    (alarm,) = raised = alarms(None, rows, adapter)
+    assert alarm.field == "loan_amount" and LIMIT < alarm.distance < CLEAR
+    assert confirmed_by_rule(rows, [], raised) == []
 
 
 def test_two_faults_of_one_supplier_explain_each_other():
