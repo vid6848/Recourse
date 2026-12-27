@@ -22,8 +22,12 @@ KEPT = 6
 
 
 def load(conn, sha256: str):
-    if conn.execute("SELECT 1 FROM model WHERE sha256 = %s", (sha256,)).fetchone() is None:
+    # The database works out the fingerprint each time, so a change is noticed without sending a large model again.
+    row = conn.execute("SELECT encode(sha256(body), 'hex') FROM model WHERE sha256 = %s", (sha256,)).fetchone()
+    if row is None:
         raise LookupError(f"no model {sha256}")
+    if row[0] != sha256:
+        raise ValueError(f"stored model does not match its fingerprint {sha256}")
     if sha256 not in opened:
         (body,) = conn.execute("SELECT body FROM model WHERE sha256 = %s", (sha256,)).fetchone()
         if hashlib.sha256(body).hexdigest() != sha256:
