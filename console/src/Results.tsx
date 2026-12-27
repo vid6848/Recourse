@@ -45,6 +45,16 @@ const causes = {
   ],
 };
 
+const comments = {
+  head: ["Fault", "Wrongly removed", "Put back", "Put back by mistake"],
+  rows: [
+    ["Quoted comment joined to the reply", "10", "10", "0"],
+    ["Cutoff 0.2, not 0.5", "68", "68", "0"],
+    ["Stricter model, meant for another site", "106", "106", "0"],
+    ["Replies cut to 40 letters", "19", "0", "0"],
+  ],
+};
+
 const crashes = {
   head: ["", "Bank ignores repeated keys", "Bank does not"],
   rows: [
@@ -114,6 +124,12 @@ export function Results() {
         <Table {...causes} label="Finding the cause" />
         <p>Runs right out of 3, on the same New Hampshire applications. The AI beat blaming the latest change. Its lead over the rules is two runs, too small to call it better.</p>
         <p>All four of its misses were real faults that it called intended. So the investigation page shows the rules' answer beside it. If a person agrees with the AI that such a change was intended, the signed log keeps their name and reason.</p>
+      </section>
+      <section className="sheet">
+        <h2>It also recalls comments that an AI removed by mistake</h2>
+        <Table {...comments} label="Comment moderation" />
+        <p>The same system, run on a public AI model that removes toxic comments. The fault was given each time. The comments are real and public, and these were not used for building.</p>
+        <p>Text that was cut off is gone from the record, so Recourse could not repair the last fault. It sent 834 comments to a specialist. That covered all 19 that were wrongly removed, but 796 of the 834 had never been removed.</p>
       </section>
       <section className="sheet">
         <h2>48 crashes, and no repair lost or doubled</h2>
