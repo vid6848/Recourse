@@ -165,10 +165,11 @@ def test_exactly_the_wrongly_removed_comments_are_put_back(client, conn):
     assert [(r.seq, r.ring) for r in slow] == [(r.seq, r.ring) for r in fast]
 
 
-def test_a_reply_that_was_cut_short_goes_to_a_specialist(client, conn):
-    told, *_ = repaired(client, conn, SHORT)
+def test_a_removed_reply_that_was_cut_short_goes_to_a_specialist(client, conn):
+    told, live, *_ = repaired(client, conn, SHORT)
     long = [row["application_id"] for row in read(conn, OPERATOR) if row["supplier"] == "app" and 50 < row["seq"] <= 150 and len(row["inputs"]["reply"]) >= 40]
-    assert long and sorted(told["specialist"]) == sorted(long) and told["reconsider"] == []
+    removed = [i for i in long if live[i] == "removed"]
+    assert 0 < len(removed) < len(long) and sorted(told["specialist"]) == sorted(removed) and told["reconsider"] == []
 
 
 def history(change=lambda request: request, seed=1):

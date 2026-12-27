@@ -14,6 +14,7 @@ def one_of(names: set[str]):
 
 
 Number = one_of(adapter.NUMBER_FIELDS)
+Any = one_of(set(adapter.Input.model_fields))
 Text = one_of(getattr(adapter, "TEXT_FIELDS", set()))
 
 
@@ -109,6 +110,13 @@ class CutShort(AnyFault):
     length: int = Field(gt=0)
 
 
+class LostValues(AnyFault):
+    """One input was missing, stuck, capped or otherwise wrong, and the record does not show the right values."""
+
+    kind: Literal["lost_values"]
+    field: Any
+
+
 class WrongCutoff(AnyFault):
     kind: Literal["wrong_cutoff"]
     correction: SetCutoff
@@ -124,13 +132,13 @@ class BadTraining(AnyFault):
     correction: UseModels
 
 
-Single = UnitError | SwappedFields | JoinedFields | CutShort | WrongCutoff | WrongModel | BadTraining
+Single = UnitError | SwappedFields | JoinedFields | CutShort | LostValues | WrongCutoff | WrongModel | BadTraining
 
 
 def target(fault: Single) -> set[str]:
     """What the correction changes."""
     match fault:
-        case UnitError() | JoinedFields() | CutShort():
+        case UnitError() | JoinedFields() | CutShort() | LostValues():
             return {fault.field}
         case SwappedFields():
             return set(fault.fields)
