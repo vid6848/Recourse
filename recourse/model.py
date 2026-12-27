@@ -17,14 +17,22 @@ def save(conn, body: bytes) -> str:
     return sha256
 
 
+opened = {}  # the last few models, because a worker needs the same ones for each batch and a large one takes seconds
+KEPT = 6
+
+
 def load(conn, sha256: str):
-    row = conn.execute("SELECT body FROM model WHERE sha256 = %s", (sha256,)).fetchone()
-    if row is None:
+    if conn.execute("SELECT 1 FROM model WHERE sha256 = %s", (sha256,)).fetchone() is None:
         raise LookupError(f"no model {sha256}")
-    if hashlib.sha256(row[0]).hexdigest() != sha256:
-        raise ValueError(f"stored model does not match its fingerprint {sha256}")
-    return runner.open_model(row[0])
+    if sha256 not in opened:
+        (body,) = conn.execute("SELECT body FROM model WHERE sha256 = %s", (sha256,)).fetchone()
+        if hashlib.sha256(body).hexdigest() != sha256:
+            raise ValueError(f"stored model does not match its fingerprint {sha256}")
+        while len(opened) >= KEPT:
+            del opened[next(iter(opened))]
+        opened[sha256] = runner.open_model(body)
+    return opened[sha256]
 
 
-def score(opened, features: list) -> float:
-    return runner.score(opened, features)
+def score(ready, features: list) -> float:
+    return runner.score(ready, features)
