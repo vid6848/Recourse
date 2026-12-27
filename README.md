@@ -204,7 +204,7 @@ Recourse now tries the usual values of the lost input, taken from the healthy pe
 | Without the usual values | 14,125 | 6,381 (45%) | 78.9% (68 to 89) |
 | With the usual values | **8,854** | 6,377 (72%) | 78.7% (68 to 88) |
 
-- **Needless referrals fell by 68%,** from 7,744 to 2,477. Four harmed people were missed, because their true value was unusual.
+- **Needless referrals fell by 68%,** from 7,744 to 2,477. Four harmed people were missed: their true value would have got them approved, but none of the usual ones would.
 - **Fewer harmed people got help than in the third test,** 79% against 87% in an average run. The usual values explain 0.2 points of that. The states and faults were different, and the intervals overlap.
 - **In 15 of the 81 runs nobody was helped.** Ten of these faults raised no alarm.
 - In none of the 18 runs with a real change did it suggest a fault. The third test had 3 in 24, and nothing was changed to fix that, so it may be luck.
