@@ -14,7 +14,7 @@ import (
 const approvalsNeeded = 2
 
 // The remedy each ring may lead to. Nobody else is owed one.
-var actions = map[string]string{"harmed": "reconsider", "cannot tell": "specialist", "changed": "", "touched": "", "untouched": ""}
+var actions = map[string]string{"harmed": "reconsider", "cannot tell": "specialist", "changed": "", "touched": "", "untouched": "", "not harmed": ""}
 
 type checkpoint struct {
 	Log       string `json:"log"`
@@ -313,10 +313,14 @@ func summary(e evidence, opened event, rings, owed map[uint64]string, approvers 
 	for _, other := range sorted(elsewhere) {
 		left += fmt.Sprintf("Left to case %d, which already repairs them: %d\n", other, elsewhere[other])
 	}
+	spared := ""
+	if count["not harmed"] > 0 {
+		spared = fmt.Sprintf("Got the better answer, so not harmed whatever the right value was: %d\n", count["not harmed"])
+	}
 	return fmt.Sprintf("VERIFIED: case %d, proposed by %s, approved by %s\nFault: %s\n",
 		e.Case, quote(opened.By), quote(names), opened.Fault) +
 		fmt.Sprintf("Exposed %d, touched %d, changed %d, harmed %d, cannot tell %d\n",
-			len(rings), changed+count["touched"], changed, count["harmed"], count["cannot tell"]) +
+			len(rings), changed+count["touched"], changed, count["harmed"], count["cannot tell"]) + spared +
 		fmt.Sprintf("Remedies sent: %d to reconsider, %d to a specialist\n", remedies["reconsider"], remedies["specialist"]) + left
 }
 
