@@ -21,7 +21,7 @@ from recourse.clues import Release, Shift, notes, read, releases
 from recourse.fault import Fault, UnitError, build
 from recourse.monitor import HEALTHY, alarms, describe
 from recourse.settings import DATABASE_URL, adapter, secret
-from recourse.theory import SIMPLE, confirmed_by_rule, explains, test
+from recourse.theory import SIMPLE, believable, confirmed_by_rule, explains, test
 from recourse.vault import Vault
 
 TURNS = 5
@@ -206,7 +206,8 @@ def investigate(rows, releases_found, alarms_found, written, ask=ask, healthy: i
 def with_rules(finding: Finding, rows, releases_found, alarms_found) -> list[Fault]:
     """The model's faults, plus any the simple rules can confirm for alarms it could not explain."""
     left = [alarms_found[int(name[1:]) - 1] for name in finding.unexplained]
-    return finding.faults + confirmed_by_rule(rows, releases_found, left)
+    by_rules = confirmed_by_rule(rows, releases_found, left, finding.faults)
+    return believable(rows, finding.faults, finding.faults + by_rules) + by_rules
 
 
 def report(rows, releases_found, alarms_found, written, ask=None) -> dict:
@@ -222,6 +223,8 @@ def report(rows, releases_found, alarms_found, written, ask=None) -> dict:
         except (httpx.HTTPError, ConnectionError):
             problem = "The AI did not answer."
 
+    by_ai = believable(rows, finding.faults, finding.faults + by_rules)
+
     def about(alarm, faults: list[Fault]) -> list[dict]:
         return [fault.model_dump(mode="json", by_alias=True) for fault in faults if explains(fault, alarm)]
 
@@ -232,7 +235,7 @@ def report(rows, releases_found, alarms_found, written, ask=None) -> dict:
             {
                 "name": name,
                 "about": asdict(alarm) | {"kind": getattr(alarm, "kind", "input")},
-                "ai_faults": about(alarm, finding.faults),
+                "ai_faults": about(alarm, by_ai),
                 "ai_intended": finding.intended.get(name),
                 "rule_faults": about(alarm, by_rules),
             }

@@ -92,6 +92,16 @@ uv run python -m faultlab.crash data/vermont.csv
 uv run python -m faultlab.retrain data/vermont.csv
 ```
 
+To repeat the comment moderation results, which download about 110 MB and take about 5 minutes. The packages are large, so they are in a group of their own:
+
+```bash
+export RECOURSE_DECISIONS=comments
+uv run --group comments python -m faultlab.moderate --final
+uv run --group comments python -m faultlab.moderate --final --clean
+uv run --group comments pytest tests/test_comments.py
+unset RECOURSE_DECISIONS
+```
+
 The diagnosis scores need the model server and take 5 to 15 minutes for each command. Without `--ai`, only the simple methods are scored:
 
 ```bash

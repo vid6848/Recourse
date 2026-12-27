@@ -5,7 +5,7 @@ from recourse.fault import build
 
 APPLICATIONS = [
     {"income": 50.0 + i, "loan_amount": 1000.0 * i, "property_value": 2000.0 * i, "loan_to_value_ratio": 60.0, "loan_term": 360.0,
-     "debt_to_income_ratio": "41"}
+     "debt_to_income_ratio": "41", "loan_purpose": 1.0 + i % 2}
     for i in range(1, 101)
 ]
 MODELS = {"current": "a" * 64, "older": ["b" * 64], "resaved": "c" * 64}
@@ -17,7 +17,7 @@ def drawn(group, seed):
 
 def test_every_known_fault_has_a_fault_file_and_the_others_have_none():
     for seed in range(200):
-        for group, right in (("one known", 1), ("two known", 2), ("unknown", 0), ("nothing wrong", 0)):
+        for group, right in (("one known", 1), ("two known", 2), ("unknown", 0), ("real change", 0), ("nothing wrong", 0)):
             changes = drawn(group, seed)
             truths = [build(change.truth) for change in changes if change.truth]
             assert len(truths) == right
@@ -42,6 +42,17 @@ def test_the_right_fault_file_undoes_the_fault():
         assert all(fixed[f] == inputs[f] or abs(fixed[f] / inputs[f] - 1) < 1e-9 for f in blind.FIELDS)
         other = {"supplier": "Z", "inputs": inputs}
         assert blind.arrives([change], change.start, other) == (other, other)
+
+
+def test_people_who_really_changed_were_received_correctly():
+    changed = 0
+    for seed in range(200):
+        (change,) = drawn("real change", seed)
+        request = {"supplier": change.supplier, "inputs": APPLICATIONS[seed % 100]}
+        should, did = blind.arrives([change], change.start, request)
+        assert should == did and did["inputs"] in APPLICATIONS
+        changed += did != request
+    assert changed > 100
 
 
 def test_only_a_complete_and_harmless_repair_is_perfect():

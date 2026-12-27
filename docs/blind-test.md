@@ -1,6 +1,6 @@
 # Rules of the blind test
 
-These rules and the code in `faultlab/blind.py` were committed before any of the eight states below was opened by Recourse. Recourse and its limits were not changed afterwards.
+These rules and the code in `faultlab/blind.py` (as it was at commit `592f28c`) were committed before any of the eight states below was opened by Recourse. Recourse and its limits were not changed afterwards.
 
 **Question.** If something unknown goes wrong, how often does Recourse notice, find the cause and repair the right people?
 

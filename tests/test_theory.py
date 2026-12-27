@@ -81,6 +81,29 @@ def test_a_real_change_in_applicants_is_not_a_unit_error():
         assert not test(rows, [], unit(by, field="loan_amount")).confirmed
 
 
+def smaller_loans(inputs):
+    """What a campaign for small loans brings: loans are half as large, and the homes are all of a middling price."""
+    return inputs | {"loan_amount": inputs["loan_amount"] / 2, "property_value": 400_000 + inputs["property_value"] / 10}
+
+
+def test_a_unit_error_is_not_believed_if_the_applicants_changed_too():
+    rows = history(smaller_loans)
+    raised = alarms(None, rows, adapter)
+    assert {alarm.field for alarm in raised} == {"loan_amount", "property_value"}
+    assert test(rows, [], unit(2, field="loan_amount")).confirmed  # on its own, this input looks like a unit error
+    assert confirmed_by_rule(rows, [], raised) == []
+
+
+def test_two_faults_of_one_supplier_explain_each_other():
+    rows = history(lambda inputs: fraction(inputs) | {"loan_amount": inputs["loan_amount"] / 12})
+    raised = alarms(None, rows, adapter)
+    assert {fault.field for fault in confirmed_by_rule(rows, [], raised)} == {FIELD, "loan_amount"}
+    known = [unit(100)]
+    left = [alarm for alarm in raised if alarm.field == "loan_amount"]
+    assert [fault.field for fault in confirmed_by_rule(rows, [], left, known)] == ["loan_amount"]
+    assert confirmed_by_rule(rows, [], left) == []
+
+
 def test_settings_must_go_back_to_what_was_in_use(client, conn, model_body):
     rng = random.Random(6)
     for i in range(200):

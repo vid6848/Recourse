@@ -8,6 +8,15 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, m
 from recourse.settings import adapter
 
 
+def one_of(names: set[str]):
+    """If this kind of decision has no such inputs, no name is accepted."""
+    return Literal[tuple(sorted(names)) or ("",)]
+
+
+Number = one_of(adapter.NUMBER_FIELDS)
+Text = one_of(getattr(adapter, "TEXT_FIELDS", set()))
+
+
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
@@ -60,7 +69,7 @@ class AnyFault(Strict):
 
 class UnitError(AnyFault):
     kind: Literal["unit_error"]
-    field: Literal[tuple(sorted(adapter.NUMBER_FIELDS))]
+    field: Number
     correction: MultiplyBy
 
 
@@ -68,13 +77,36 @@ class SwappedFields(AnyFault):
     """Two inputs arrived in each other's place. The correction is to swap them back."""
 
     kind: Literal["swapped_fields"]
-    fields: list[Literal[tuple(sorted(adapter.NUMBER_FIELDS))]] = Field(min_length=2, max_length=2)
+    fields: list[Number] = Field(min_length=2, max_length=2)
 
     @model_validator(mode="after")
     def different(self):
         if self.fields[0] == self.fields[1]:
             raise ValueError("a field cannot be swapped with itself")
         return self
+
+
+class JoinedFields(AnyFault):
+    """One text arrived with another in front of it. The correction is to take that away again."""
+
+    kind: Literal["joined_fields"]
+    field: Text
+    front: Text
+    separator: str = Field(max_length=10)  # what was put between the two
+
+    @model_validator(mode="after")
+    def different(self):
+        if self.field == self.front:
+            raise ValueError("a field cannot be joined with itself")
+        return self
+
+
+class CutShort(AnyFault):
+    """A text lost everything after some length. What is lost cannot be put back, so nobody it hit can be judged."""
+
+    kind: Literal["cut_short"]
+    field: Text
+    length: int = Field(gt=0)
 
 
 class WrongCutoff(AnyFault):
@@ -92,13 +124,13 @@ class BadTraining(AnyFault):
     correction: UseModels
 
 
-Single = UnitError | SwappedFields | WrongCutoff | WrongModel | BadTraining
+Single = UnitError | SwappedFields | JoinedFields | CutShort | WrongCutoff | WrongModel | BadTraining
 
 
 def target(fault: Single) -> set[str]:
     """What the correction changes."""
     match fault:
-        case UnitError():
+        case UnitError() | JoinedFields() | CutShort():
             return {fault.field}
         case SwappedFields():
             return set(fault.fields)

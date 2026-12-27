@@ -97,6 +97,7 @@ The API, workers and investigator are one Python codebase started in different m
 |---|---|---|
 | Backend | Python, FastAPI | Replay must run the same feature code as the live model |
 | Loan model | XGBoost | Strong on tables, light and repeatable |
+| Comment model | MiniLM on PyTorch | Public and small. Installed only if you use it |
 | Database, queue and log | PostgreSQL | One system to run, with real transactions |
 | Vault | OpenBao | Open-source fork of HashiCorp Vault |
 | Investigator | Qwen3.8 27B on vLLM | An open model that a company can run itself |
@@ -154,13 +155,27 @@ Recourse got only its own records, with a random fault hidden in them. It had to
 | Two of those at once, 32 | 100% (89 to 100) | 81% (65 to 91) | 94% (84 to 99) | 69% (51 to 82) |
 | A fault that no fault file can describe, 39 | 82% (67 to 91) | 0% | 3% (0 to 9) | 0% (0 to 9) |
 
-The brackets are 95% intervals. The other 51 runs harmed nobody.
+The brackets are 95% intervals. The other 51 runs harmed nobody. This was the first of two blind tests, and the second is below.
 
 - **Faults outside its list are the main weakness.** A missing, capped, shifted or stuck value was usually noticed, but Recourse has no way to describe it, so a person must take over. It missed the one run where the debt ratio went missing, because the monitor does not watch that field.
-- **A real change in applicants fooled it.** All 10 such runs raised an alarm, and in 6 the rules "corrected" healthy data and offered a new decision to 51 people who were never harmed. Here a person would have to say no. The other 22 runs with nothing wrong raised no alarm.
+- **A real change in applicants fooled it,** which led to the second test. All 10 such runs raised an alarm, and in 6 the rules "corrected" healthy data and offered a new decision to 51 people who were never harmed. Here a person would have to say no. The other 22 runs with nothing wrong raised no alarm.
 - **Even with faults it knows, 28 of 110 runs were imperfect.** In 12 of them it missed at most one person. In 5 it repaired nobody.
 - In all, 71 people in 16 runs were offered a new decision without being harmed. Recourse did not crash in any run.
 - Only the rules were used. The AI investigator has not taken this test.
+
+### The second blind test: when applicants really change
+
+A unit error moves one input. When different people apply, several inputs move together, and one of them can look like a unit error by chance. So the rules now believe a unit error or a swap only if the same supplier's other inputs look normal in the same period. This was built on Vermont. [New rules](docs/blind-test-2.md) were pushed before 150 runs in six more unseen states, and [every run](docs/blind-results-2.json) is published. Both versions judged the same records:
+
+| | Before | After |
+|---|---|---|
+| Blamed a fault when applicants had really changed, 48 runs | 6 (12%, 6 to 25) | **1 (2%, 0 to 11)** |
+| Named exactly the right causes, 72 runs with known faults | 57 (79%, 68 to 87) | **55 (76%, 65 to 85)** |
+
+- **No healthy person was offered a repair** in the 48 runs with real changes. An alarm was still raised in 37 of them, because something did change. A person sees it, with no fault suggested.
+- **The new rule costs some real repairs.** In 2 runs it rejected a real fault that the old rule had named. Those two hurt 416 people, and 30 of them were repaired.
+- **The intervals overlap,** so the size of the gain is uncertain. No run got worse on real changes.
+- Over the 81 runs that harmed someone, 69% of harmed people were repaired in an average run (56 to 80). For faults outside its list it was still 0%. In 5 runs with known faults, 18 people were offered a repair without being harmed.
 
 ### Finding who was harmed when the fault is known
 
@@ -198,6 +213,25 @@ Eleven situations, three runs each with different unrelated notes. A run counts 
 
 - **The AI's lead over the rules is two runs, too small to call it better.** The two fail in different places. The AI understood that a committee had approved a cutoff change, where the rules would have wrongly flagged 164 people.
 - **All four New Hampshire misses were real faults that the AI called intended.** Its recall would then find nobody. The rules named the right cause in all four, so the console shows both answers. A person who agrees that a change was intended must then give a reason, which goes into the signed log. No run has measured whether this helps.
+
+### A second kind of decision: comment moderation
+
+The same recording, recall, approval and evidence code also runs on an AI that removes toxic comments. Only one file, [`recourse/comments.py`](recourse/comments.py), knows about comments. The model is a public one, [MiniLMv2-toxic-jigsaw](https://huggingface.co/minuva/MiniLMv2-toxic-jigsaw). A comment is harmed if it was removed but should have stayed, and the platform is told to reconsider it, which puts it back.
+
+The comments are real ones from [Civil Comments](https://huggingface.co/datasets/google/civil_comments). Half of the test split was used for building. These figures come from the other half, scored once with the code frozen. Each row is 3,000 comments, and the fault hit 1,500 of them or one source's share of those.
+
+| Fault, given to Recourse | Wrongly removed | Put back | Put back by mistake |
+|---|---|---|---|
+| The quoted comment was joined to the reply, so people were judged on someone else's words | 10 | **10** | 0 |
+| Cutoff 0.2, not 0.5 | 68 | **68** | 0 |
+| A stricter model, meant for another site | 106 | **106** | 0 |
+| Replies cut to 40 letters | 19 | none, all 19 went to a specialist | 0 |
+
+- **Every decision replayed to exactly the same score,** 12,000 of 12,000, and the verifier accepted all four evidence files. This was measured on one Mac.
+- **The monitor raised an alarm for all four faults,** and none in 50 shuffled runs with nothing wrong.
+- **Lost text cannot be repaired from the record.** Recourse sent 834 comments to a specialist to cover those 19, and 796 of them had never been removed. That is far too much work for a person.
+- **The fault file was given.** The rules can suggest a wrong cutoff or model for comments, but not a joined or shortened text.
+- The dataset does not say which comment a reply answers, so the quoted comments were picked at random.
 
 ### Surviving crashes
 
@@ -237,7 +271,7 @@ I found no public tool that covers the whole path from fault to verified repair,
 
 ## Limits
 
-- Only loan decisions are built, and only decisions recorded by Recourse can be recalled.
+- Only loan and comment decisions are built. The console, demo and website show loans only, and only decisions recorded by Recourse can be recalled.
 - There is no login. Approvers type their own names.
 - It is set up for one computer. The vault's unlock key sits in `.env`, and the connection to the vault is not encrypted.
 - When two cases cover the same decision, only the first one approved repairs it. The other case's evidence file names the first, but the verifier does not open that case, so ask for its file too.

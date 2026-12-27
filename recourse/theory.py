@@ -10,6 +10,7 @@ import numpy as np
 from recourse.clues import SMALLEST, Release, Shift, column, distance
 from recourse.fault import Fault, SwappedFields, UnitError, WrongCutoff, WrongModel, build
 from recourse.monitor import CHANGED, HEALTHY, LIMIT
+from recourse.settings import adapter
 
 LOOKS_NORMAL = 1.63  # healthy data passes 99 times in 100
 
@@ -94,15 +95,33 @@ def setting(found: list[Release], fault: Fault, kind: str, value) -> Verdict:
     return Verdict(True, f"the new {kind} changed {release.changed:.1%} of answers")
 
 
-def confirmed_by_rule(rows: list[dict], found: list[Release], alarms: list[Shift | Release]) -> list[Fault]:
-    """Every confirmed theory, but only one for each thing that moved."""
+def confirmed_by_rule(rows: list[dict], found: list[Release], alarms: list[Shift | Release], known: list[Fault] = ()) -> list[Fault]:
+    """Every confirmed theory, but only one for each thing that moved. `known` faults were already confirmed for other alarms."""
     confirmed, explained = [], set()
     for fault in map(build, by_rule(alarms)):
         about = {fault.kind} if fault.where is None else {(fault.where.supplier, f) for f in fields_of(fault)}
         if not about & explained and test(rows, found, fault).confirmed:
             confirmed.append(fault)
             explained |= about
-    return confirmed
+    return believable(rows, confirmed, [*confirmed, *known])
+
+
+def believable(rows: list[dict], faults: list[Fault], known: list[Fault], healthy: int = HEALTHY) -> list[Fault]:
+    """Leave out input faults if the same supplier's other inputs moved too, and no known fault explains them.
+
+    A unit error moves one input. When different people apply, several move together, and one of them can look like a
+    unit error by chance.
+    """
+
+    def alone(fault: Fault) -> bool:
+        if fault.where is None:
+            return True
+        explained = {field for each in known if each.where == fault.where for field in fields_of(each)}
+        usual, window = periods(rows, fault, healthy)
+        others = adapter.NUMBER_FIELDS - explained
+        return all(distance(column(usual, field), column(window, field)) <= LOOKS_NORMAL for field in others)
+
+    return [fault for fault in faults if alone(fault)]
 
 
 def fields_of(fault: UnitError | SwappedFields) -> list[str]:
@@ -124,6 +143,7 @@ def by_rule(alarms: list[Shift | Release]) -> list[dict]:
     input that moved, first by the nearest common unit mistake and then by the measured ratio.
     """
     theories = []
+    alarms = [alarm for alarm in alarms if isinstance(alarm, Release) or alarm.field in adapter.NUMBER_FIELDS]
     moved = [alarm for alarm in alarms if isinstance(alarm, Shift)]
     for one, other in combinations(moved, 2):
         if one.supplier == other.supplier:

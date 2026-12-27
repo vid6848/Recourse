@@ -8,6 +8,14 @@ const blind = {
   ],
 };
 
+const changed = {
+  head: ["", "Before", "After"],
+  rows: [
+    ["Blamed a fault when applicants really changed, 48 runs", "6", "1"],
+    ["Named exactly the right causes of known faults, 72 runs", "57", "55"],
+  ],
+};
+
 const recall = {
   head: ["Fault", "Exposed", "Changed", "Harmed", "Found", "Wrongly flagged"],
   rows: [
@@ -34,6 +42,16 @@ const causes = {
     ["Misleading notes", "0", "3", "1"],
     ["Planned cutoff change", "0", "0", "3"],
     ["Total of 33", "18", "27", "29"],
+  ],
+};
+
+const comments = {
+  head: ["Fault", "Wrongly removed", "Put back", "Put back by mistake"],
+  rows: [
+    ["Quoted comment joined to the reply", "10", "10", "0"],
+    ["Cutoff 0.2, not 0.5", "68", "68", "0"],
+    ["Stricter model, meant for another site", "106", "106", "0"],
+    ["Replies cut to 40 letters", "19", "0", "0"],
   ],
 };
 
@@ -90,6 +108,12 @@ export function Results() {
         <p>It did well on kinds of fault it has a repair for. It usually noticed the others but could not fix them. When the applicants themselves changed and nothing was broken, it raised a false alarm all 10 times, and in 6 of those it offered new decisions to people who were never harmed.</p>
       </section>
       <section className="sheet">
+        <h2>When applicants change, it now blames a fault less often</h2>
+        <Table {...changed} label="The second blind test" />
+        <p>After that test we added a rule. A wrong unit moves one input, so if a supplier's other inputs moved too, the rules no longer call it a fault. We tested it on 150 new runs in six more states, again with the rules published first. Nobody healthy was offered a repair in the 48 runs where applicants had really changed.</p>
+        <p>The rule has a price: it rejected two real faults that the old version had named. The runs are few, so the size of the gain is uncertain.</p>
+      </section>
+      <section className="sheet">
         <h2>Told what broke, it found every harmed person</h2>
         <Table {...recall} label="Finding who was harmed" />
         <p>7,000 applications from New Hampshire in 2024, which the model never saw. These scores assume the right fault was given. With a start date set too early, a Vermont recall wrongly flagged 3 people.</p>
@@ -100,6 +124,12 @@ export function Results() {
         <Table {...causes} label="Finding the cause" />
         <p>Runs right out of 3, on the same New Hampshire applications. The AI beat blaming the latest change. Its lead over the rules is two runs, too small to call it better.</p>
         <p>All four of its misses were real faults that it called intended. So the investigation page shows the rules' answer beside it. If a person agrees with the AI that such a change was intended, the signed log keeps their name and reason.</p>
+      </section>
+      <section className="sheet">
+        <h2>It also recalls comments that an AI removed by mistake</h2>
+        <Table {...comments} label="Comment moderation" />
+        <p>The same system, run on a public AI model that removes toxic comments. The fault was given each time. The comments are real and public, and these were not used for building.</p>
+        <p>Text that was cut off is gone from the record, so Recourse could not repair the last fault. It sent 834 comments to a specialist. That covered all 19 that were wrongly removed, but 796 of the 834 had never been removed.</p>
       </section>
       <section className="sheet">
         <h2>48 crashes, and no repair lost or doubled</h2>
