@@ -17,7 +17,7 @@ Recourse got only its own records, with a random fault hidden in them. It had to
 | Two of those at once, 32 | 100% (89 to 100) | 81% (65 to 91) | 94% (84 to 99) | 69% (51 to 82) |
 | A fault that no fault file can describe, 39 | 82% (67 to 91) | 0% | 3% (0 to 9) | 0% (0 to 9) |
 
-The brackets are 95% intervals. The other 51 runs harmed nobody. This was the first of four blind tests. The other three follow, and each tests a change made because of the one before.
+The brackets are 95% intervals. The other 51 runs harmed nobody. This was the first of five blind tests. The other four follow, and each tests a change made because of the one before.
 
 - **Faults outside its list were the main weakness,** which led to the third test. A missing, capped, shifted or stuck value was usually noticed, but Recourse has no way to describe it, so a person must take over. It missed the one run where the debt ratio went missing, because the monitor does not watch that field.
 - **A real change in applicants fooled it,** which led to the second test. All 10 such runs raised an alarm, and in 6 the rules "corrected" healthy data and offered a new decision to 51 people who were never harmed. Here a person would have to say no. The other 22 runs with nothing wrong raised no alarm.
@@ -70,6 +70,25 @@ Recourse now tries the usual values of the lost input, taken from the healthy pe
 - In none of the 18 runs with a real change did it suggest a fault. The third test had 3 in 24, and nothing was changed to fix that, so it may be luck.
 - In all, 10 people in 5 runs were offered a new decision without being harmed. Recourse did not crash in any run.
 
+## The fifth blind test: fewer silent faults, fewer false suspicions
+
+Two weaknesses were left. The monitor missed values stuck at an ordinary number and errors in only a few records, and the rules sometimes blamed a fault when the applicants had really changed. The monitor now also looks for one value that repeats too often and for values outside everything seen before. The rules suggest an input fault only if the evidence is clearly stronger than an alarm needs. [The rules of the test](blind-test-5.md) were pushed before the data for six more states was downloaded. The old and the new version were given the same applications and faults.
+
+Such mistakes are rare, so the first two rows below come from 2,100 runs that stop after the alarms and the causes. The last two come from 150 runs that go all the way to the repairs.
+
+| | Before | After |
+|---|---|---|
+| Lost values that harmed someone, but raised no alarm, 564 runs | 67 (12%, 9 to 15) | **7 (1%, 1 to 3)** |
+| Real changes in applicants blamed on a fault, 1,200 runs | 61 (5%, 4 to 6) | **32 (3%, 2 to 4)** |
+| Harmed people repaired or sent to a specialist when values were lost, average of 54 runs | 84% (71 to 94) | **93% (87 to 98)** |
+| Runs with lost values where nobody was helped, of 54 | 5 | **0** |
+
+- **Alarms on real changes went up,** from 68% to 78% of those runs, because the monitor is more sensitive. Something did change, so a person should look, but no fault is suggested. With nothing wrong there was no alarm in 312 runs.
+- **Faults with a correction did not change.** The right cause was named in 18 of 22 runs with one such fault and in 9 of 11 with two, before and after. In an average run with one, 86% of harmed people were repaired (65 to 100).
+- **A few people were still contacted for nothing.** In 8 runs, 23 people were offered a new decision without being harmed (25 in 9 runs before). Of the 4,210 people sent to a specialist when values were lost, 2,877 had been harmed. Real changes sent 74 more for nothing (136 before).
+- **The recipes for the faults are the same as before,** and the new code was built on them. Only the states are new, so other kinds of fault may do worse. The intervals of the first two rows are a little too narrow, because runs within a state share applicants.
+- Every run is published: from alarms to causes [before](many-results-5-before.json) and [after](many-results-5.json), and to the repairs [before](blind-results-5-before.json) and [after](blind-results-5.json). Recourse did not crash in any run.
+
 ## Finding who was harmed when the fault is known
 
 | Fault | Exposed | Touched | Changed | Harmed | Found | Flagged correctly | Reruns avoided |
@@ -86,6 +105,8 @@ Recourse now tries the usual values of the lost input, taken from the healthy pe
 - **Retraining is harder.** With nothing wrong, one clean model blamed the fault for 322 people in Vermont. Requiring five to agree cut that to 71. With the training labels corrupted, 1,433 answers really changed. All five agreed on 1,214, of which 3 were wrong, and 15 real changes were missed. The rest were split and go to a person.
 
 ## Finding the cause
+
+These runs were made before the changes that followed the blind tests, and the AI has not been run again since.
 
 Eleven situations, three runs each with different unrelated notes. A run counts only if every real cause is named with the right correction and nothing else is blamed. New Hampshire (NH) was run once with the code frozen, so it is the fair test. Vermont (VT) was used for building, so its scores flatter the AI.
 

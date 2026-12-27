@@ -132,8 +132,11 @@ The log proves that records were not changed after they were saved. It cannot pr
 
 | Test | Result |
 |---|---|
-| Harmed people repaired when nobody said what broke, for the kinds of fault Recourse can correct | **93%** in an average run (95% interval 86% to 98%, 78 runs in 8 unseen states) |
-| Harmed people repaired or sent to a specialist when the right values were lost | **79%** in an average run (68% to 88%, 81 runs in 6 more states), nearly all through a specialist |
+| Harmed people repaired when nobody said what broke, for the kinds of fault Recourse can correct | **93%** in an average run (95% interval 86% to 98%, 78 runs in 8 unseen states). The latest test had fewer such runs and got 86% (65% to 100%, 22 runs) |
+| Harmed people repaired or sent to a specialist when the right values were lost | **93%** in an average run (87% to 98%, 54 runs in 6 more states), nearly all through a specialist |
+| Faults with lost values that harmed someone but raised no alarm | **7 of 564 runs** (1%), down from 67 |
+| Real changes in applicants wrongly blamed on a fault | **32 of 1,200 runs** (3%), down from 61 |
+| Alarms when nothing was wrong | **0 of 312 runs** |
 | Harmed people found when Recourse was told the fault | **623 of 623**, nobody wrongly flagged |
 | Repairs lost or doubled while workers were killed 48 times | **0 of 4,648** |
 | Edits to an evidence file caught | **449 of 449** |
@@ -142,10 +145,10 @@ The log proves that records were not changed after they were saved. It cannot pr
 
 Two copies of a simulated bank process the same real mortgage applications, from the public [Home Mortgage Disclosure Act](https://ffiec.cfpb.gov/data-browser/) files. One copy is clean and one has a hidden fault, so the true list of harmed people is known.
 
-The first two rows are blind tests: a random fault was hidden, Recourse got only its own records, and the rules were published before each run. The main weak spots:
+The first five rows are blind tests: a random fault was hidden, Recourse got only its own records, and the rules were published before each run. The main weak spots:
 
 - **Lost values.** If a value was missing or stuck, no correction can bring it back, so a specialist has to take over.
-- **Real changes.** When different people start to apply, Recourse sometimes suggests a fault that is not there. A person has to approve every repair, and should say no.
+- **Real changes.** When different people start to apply, Recourse still raises an alarm in most cases and now and then suggests a fault that is not there. A person has to approve every repair, and should say no.
 
 [Results in detail](docs/results.md) has every test, with its conditions, intervals and misses.
 
