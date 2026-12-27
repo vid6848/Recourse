@@ -47,6 +47,14 @@ def two_figures(value: float) -> float:
     return float(f"{value:.2g}")
 
 
+def typical(values: np.ndarray) -> float:
+    """The median, or the share of ones if all values are 0 or 1."""
+    known = values[~np.isnan(values)]
+    if not len(known):
+        return 0.0
+    return two_figures(known.mean() if np.isin(known, (0, 1)).all() else np.median(known))
+
+
 @dataclass
 class Shift:
     """One supplier's values for one input stopped looking like they used to."""
@@ -110,8 +118,8 @@ def shifts(rows: list[dict], healthy: int, fields: set[str], limit: float) -> li
                         field,
                         later[start]["decided_at"],
                         end_of(later, end),
-                        two_figures(np.nanmedian(usual)) if not np.isnan(usual).all() else 0.0,
-                        two_figures(np.nanmedian(during)) if not np.isnan(during).all() else 0.0,
+                        typical(usual),
+                        typical(during),
                         two_figures(np.isnan(usual).mean()),
                         two_figures(np.isnan(during).mean()),
                         round(far, 1),

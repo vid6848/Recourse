@@ -16,10 +16,17 @@ CHANGED = 0.01  # share of answers a new model or cutoff must change
 
 
 def alarms(conn, rows: list[dict], adapter, healthy: int = HEALTHY) -> list[Shift | Release]:
-    """Inputs that moved, then new settings that change answers. Empty if all looks normal."""
+    """Inputs that moved, then new settings that change answers. Empty if all looks normal.
+
+    A decision type about text gives `measures` of each decision, and those are watched instead.
+    """
     if len(rows) <= healthy:
         return []
-    moved = shifts(rows, healthy, adapter.NUMBER_FIELDS, LIMIT)
+    watched, fields = rows, adapter.NUMBER_FIELDS
+    if hasattr(adapter, "measures"):
+        watched = [row | {"inputs": adapter.measures(row)} for row in rows]
+        fields = set(watched[0]["inputs"])
+    moved = shifts(watched, healthy, fields, LIMIT)
     return moved + [release for release in releases(conn, rows, adapter) if release.changed >= CHANGED]
 
 

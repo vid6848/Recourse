@@ -143,6 +143,7 @@ def by_rule(alarms: list[Shift | Release]) -> list[dict]:
     input that moved, first by the nearest common unit mistake and then by the measured ratio.
     """
     theories = []
+    alarms = [alarm for alarm in alarms if isinstance(alarm, Release) or alarm.field in adapter.NUMBER_FIELDS]
     moved = [alarm for alarm in alarms if isinstance(alarm, Shift)]
     for one, other in combinations(moved, 2):
         if one.supplier == other.supplier:
