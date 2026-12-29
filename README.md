@@ -41,7 +41,7 @@ If a decision's inputs, model and settings are all the same after the fix, its a
 
 ## Run the demo
 
-You need Docker, [uv](https://docs.astral.sh/uv/), [Go](https://go.dev/dl/) 1.27 or later and [Node.js](https://nodejs.org) 22.12 or later.
+You need Docker, [uv](https://docs.astral.sh/uv/), [Go](https://go.dev/dl/) 1.27.5 or later and [Node.js](https://nodejs.org) 22.12 or later.
 
 ```bash
 git clone https://github.com/vid6848/Recourse.git && cd Recourse
